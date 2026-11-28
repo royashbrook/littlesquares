@@ -1,0 +1,142 @@
+<script lang="ts">
+  import { onDestroy, onMount, untrack } from "svelte";
+  import { lightness } from "../engine/color.ts";
+  import { filledCount, findOne, isDone, nextColor, remaining } from "../engine/paint.ts";
+  import type { Picture } from "../engine/save.ts";
+  import type { Sound } from "../lib/sound.ts";
+  import { Board } from "./board.ts";
+
+  let {
+    picture,
+    sound,
+    saved,
+    reduced,
+    onPainted,
+    onDone,
+    onBack,
+  }: {
+    picture: Picture;
+    sound: Sound;
+    saved: boolean;
+    reduced: boolean;
+    onPainted: () => void;
+    onDone: () => void;
+    onBack: () => void;
+  } = $props();
+
+  // the painter is made fresh for each picture (keyed by its id), so it holds on to that one
+  const p = untrack(() => picture.puzzle);
+  const filled = untrack(() => picture.filled);
+  let left = $state(remaining(p, filled));
+  let count = $state(filledCount(filled));
+  let selected = $state(Math.max(0, left.findIndex((n) => n > 0)));
+  let wiggle = $state(false);
+  let canvas = $state<HTMLCanvasElement>();
+  let stage = $state<HTMLDivElement>();
+  let palette = $state<HTMLDivElement>();
+  let board: Board | null = null;
+  let lastFound = -1;
+  let wiggleTimer: ReturnType<typeof setTimeout> | undefined;
+  let observer: ResizeObserver | undefined;
+
+  const total = p.regions.length;
+  const percent = $derived(Math.floor((count / total) * 100));
+
+  function pick(c: number, quiet = false) {
+    selected = c;
+    board?.select(c);
+    lastFound = -1;
+    if (!quiet) sound.play("tap");
+    // keep the chosen swatch in view on a phone
+    palette?.querySelector<HTMLElement>(`[data-color="${c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function painted(id: number) {
+    const c = p.regions[id].color;
+    left[c] -= 1;
+    count += 1;
+    onPainted();
+    if (isDone(p, filled)) {
+      sound.play("win");
+      onDone();
+      return;
+    }
+    if (left[c] === 0) {
+      sound.play("color");
+      pick(nextColor(p, filled, c), true);
+    } else sound.play("fill");
+  }
+
+  function wrong() {
+    sound.play("wrong");
+    wiggle = false;
+    if (wiggleTimer) clearTimeout(wiggleTimer);
+    requestAnimationFrame(() => {
+      wiggle = true;
+      wiggleTimer = setTimeout(() => (wiggle = false), 340);
+    });
+  }
+
+  function find() {
+    sound.play("tap");
+    const id = findOne(p, filled, selected, lastFound);
+    if (id < 0 || !board) return;
+    lastFound = id;
+    board.show(id);
+  }
+
+  onMount(() => {
+    if (!canvas || !stage) return;
+    board = new Board(canvas, p, filled, selected, { filled: painted, wrong, moved: () => {} });
+    board.reduced = reduced;
+    const host = stage;
+    observer = new ResizeObserver(() => board?.resize(host.clientWidth, host.clientHeight));
+    observer.observe(host);
+    board.resize(host.clientWidth, host.clientHeight);
+    (window as unknown as { __paintpatchBoard?: Board }).__paintpatchBoard = board;
+  });
+  onDestroy(() => {
+    observer?.disconnect();
+    board?.destroy();
+    if (wiggleTimer) clearTimeout(wiggleTimer);
+    const w = window as unknown as { __paintpatchBoard?: Board };
+    if (w.__paintpatchBoard === board) delete w.__paintpatchBoard;
+  });
+</script>
+
+<main class="painter">
+  <div class="paintbar">
+    <button id="back" class="secondary iconbtn" aria-label="back to pictures" onclick={onBack}>
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+    <span class="progress" id="progress" aria-live="polite">{percent}% painted</span>
+    <button id="fit" class="secondary iconbtn" aria-label="see the whole picture" onclick={() => board?.fit()}>
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+    </button>
+    <button id="find" class="primary iconbtn" onclick={find}>
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M16 16l4 4" /></svg>Find one
+    </button>
+  </div>
+  <div class="stage" class:wiggle bind:this={stage}>
+    <canvas bind:this={canvas} aria-label="the picture to paint"></canvas>
+    {#if !saved}<p class="note" role="status">Not saving right now. The device may be full: deleting an old picture makes room.</p>{/if}
+  </div>
+  <div class="palette" bind:this={palette} role="toolbar" aria-label="colors">
+    {#each p.palette as c, i (i)}
+      <button
+        class="swatch"
+        class:light={lightness(c) > 58}
+        class:dark={lightness(c) <= 58}
+        class:done={left[i] === 0}
+        data-color={i}
+        style:background={`rgb(${c[0]}, ${c[1]}, ${c[2]})`}
+        aria-pressed={selected === i}
+        aria-label={left[i] === 0 ? `color ${i + 1}, all done` : `color ${i + 1}, ${left[i]} left`}
+        onclick={() => pick(i)}
+      >
+        {i + 1}
+        {#if left[i] === 0}<span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg></span>{/if}
+      </button>
+    {/each}
+  </div>
+</main>

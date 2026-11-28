@@ -1,0 +1,9 @@
+{
+  // Paint Patch is a working name. nothing deploys until the real name, its origin and the
+  // release gates are chosen; then this gains the account and a custom_domain route, the same
+  // pattern as the other house games (Cloudflare Workers static assets).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "paintpatch",
+  "compatibility_date": "2026-11-28",
+  "assets": { "directory": "./dist" }
+}
