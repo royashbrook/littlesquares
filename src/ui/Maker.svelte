@@ -204,7 +204,7 @@
             <button id="more" class="secondary" aria-label="more colors" disabled={colors >= 16} onclick={() => setColors(colors + 1)}>+</button>
           </span>
         </div>
-        <button id="make" class="primary" disabled={!puzzle || working} onclick={make}>Make it!</button>
+        <button id="make-it" class="primary" disabled={!puzzle || working} onclick={make}>Make it!</button>
       </section>
     {/if}
   </div>

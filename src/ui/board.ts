@@ -42,7 +42,9 @@ export class Board {
   private widest: number;
   private narrowest: number;
   private pointers = new Map<number, Pt>();
-  private mode: "none" | "paint" | "maybe" | "pan" | "pinch" = "none";
+  // "ready" is a finger down on a spot it may paint: it paints on lift (a tap) or on moving (a drag),
+  // and a second finger arriving first turns it into a pinch that paints nothing
+  private mode: "none" | "ready" | "paint" | "maybe" | "pan" | "pinch" = "none";
   private start: Pt = { x: 0, y: 0 };
   private last: Pt = { x: 0, y: 0 };
   private tapAt = -1;
@@ -217,13 +219,8 @@ export class Board {
     if (this.pointers.size === 1) {
       this.start = this.last = pt;
       const id = this.spotAt(pt);
-      if (this.paintable(id)) {
-        this.mode = "paint";
-        this.fill(id);
-      } else {
-        this.mode = "maybe";
-        this.tapAt = id;
-      }
+      this.tapAt = id;
+      this.mode = this.paintable(id) ? "ready" : "maybe";
     } else if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       this.mode = "pinch";
@@ -246,6 +243,11 @@ export class Board {
       this.clamp();
       this.changed();
       return;
+    }
+    if (this.mode === "ready" && Math.hypot(pt.x - this.start.x, pt.y - this.start.y) > 3) {
+      this.mode = "paint";
+      if (this.paintable(this.tapAt)) this.fill(this.tapAt);
+      this.last = this.start;
     }
     if (this.mode === "paint") {
       // walk the line in small steps so a quick drag never jumps over a spot
@@ -274,6 +276,7 @@ export class Board {
   private up(e: PointerEvent, cancelled = false) {
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.delete(e.pointerId);
+    if (this.mode === "ready" && this.pointers.size === 0 && !cancelled && this.paintable(this.tapAt)) this.fill(this.tapAt);
     if (this.mode === "maybe" && this.pointers.size === 0 && !cancelled) this.tap(this.tapAt);
     if (this.mode === "pinch" && this.pointers.size === 1) {
       // the finger left behind moves the picture, it never paints by surprise
@@ -331,7 +334,7 @@ export class Board {
 
     // outlines between spots, but only once they are far enough apart to read, and never between two
     // painted spots, so the finished parts look clean
-    if (scale >= (p.style === "squares" ? 7 : 3)) {
+    if (scale >= (p.style === "squares" ? 7 : 1.8)) {
       const { regionOf, w } = p;
       ctx.beginPath();
       const line = (ax: number, ay: number, bx: number, by: number) => {

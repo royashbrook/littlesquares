@@ -7,7 +7,7 @@ import type { Puzzle, RGB } from "../engine/types.ts";
 export const GLOW: RGB = [128, 146, 255];
 
 /** a pale grey per color, lighter for light colors, so the picture shows faintly before it is painted */
-export const pales = (p: Puzzle) => p.palette.map((c) => Math.round(226 + (lightness(c) / 100) * 26));
+export const pales = (p: Puzzle) => p.palette.map((c) => Math.round(200 + (lightness(c) / 100) * 52));
 
 export function pixelColor(p: Puzzle, filled: Uint8Array, selected: number, pale: number[], i: number): RGB {
   const c = p.labels[i];
