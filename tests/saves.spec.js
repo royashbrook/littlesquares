@@ -75,6 +75,61 @@ test("launch memory stays flat with many top-detail pictures saved", async ({ pa
   expect((await state(page)).picture.filled).toBe(8000);
 });
 
+test("a picture deleted after its saves started failing is gone after a reload too", async ({ page }) => {
+  const puzzle = makePuzzle(photo(400, 400, 8), { style: "squares", colors: 8, detail: 0.2 });
+  const id = "p-was-saved";
+  await seed(page, [[PREFIX + id, toSave({ id, kind: "photo", art: null, puzzle, filled: new Uint8Array(puzzle.regions.length), created: 1, updated: 1 })]]);
+  // from here on the store takes no more pictures (it is full), but it can still let one go
+  await page.addInitScript((prefix) => {
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k.startsWith(prefix)) throw new DOMException("full", "QuotaExceededError");
+      return real.call(this, k, v);
+    };
+  }, PREFIX);
+  await page.goto("/");
+  await expect(page.locator("#mine .tile")).toHaveCount(1);
+  await page.locator("#mine .open").click();
+  await paintSpots(page, 3);
+  await page.locator("#back").click();
+  expect((await state(page)).saved).toBe(false);
+  // she deletes it to make room
+  await page.locator("#mine .del").click();
+  await page.locator("#confirm-delete").click();
+  await expect(page.locator("#mine")).toHaveCount(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), PREFIX + id)).toBeNull();
+  await page.reload();
+  await expect(page.locator("#ours .tile")).toHaveCount(12);
+  await expect(page.locator("#mine")).toHaveCount(0);
+});
+
+test("text in a picture's slot that this tab did not write is set aside before a save, if it cannot be read", async ({ page }) => {
+  const [key, good] = savedArt("owl", "squares", 4);
+  await seed(page, [[key, good]]);
+  await page.goto("/");
+  await openArt(page, "owl", "squares");
+  expect((await state(page)).picture.filled).toBe(4);
+  // something else writes the slot while the picture is open: another tab, an older version
+  await page.evaluate((k) => localStorage.setItem(k, "{not a picture"), key);
+  await paintSpots(page, 2);
+  await expect.poll(() => page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k)).v; } catch { return null; } }, key)).toBe(1);
+  expect(await page.evaluate((k) => localStorage.getItem(k), `${KEPT}b-owl-squares`)).toBe("{not a picture");
+});
+
+test("a built-in whose save turns unreadable is not started fresh under its name", async ({ page }) => {
+  const [key, good] = savedArt("owl", "squares", 4);
+  await seed(page, [[key, good]]);
+  await page.goto("/");
+  await expect(page.locator('[data-art="owl"] .badge')).toBeVisible();
+  await page.evaluate((k) => localStorage.setItem(k, "{not a picture"), key);
+  await page.locator('[data-art="owl"] .open').click();
+  await page.locator("#pick-squares").click();
+  await expect(page.locator("#notice")).toContainText("could not be opened");
+  await expect(page.locator(".painter")).toHaveCount(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe("{not a picture");
+  await expect(page.locator(".gallery .note").first()).toContainText("One picture could not be read");
+});
+
 test("a picture that cannot be deleted stays, and the game says so", async ({ page }) => {
   await page.goto("/");
   await makeFromPhoto(page, { style: "squares" });

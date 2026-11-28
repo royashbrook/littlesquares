@@ -61,6 +61,8 @@ export function newPhotoId() {
 export function createLibrary() {
   /** slots that held something this version could not read */
   const unreadable = new Set<string>();
+  /** the last text this tab wrote to each slot: anything else found there is checked before a write */
+  const written = new Map<string, string>();
 
   /** copies an unreadable slot somewhere nothing writes, once; true only when the copy is really there */
   function keepAside(id: string, raw: string): boolean {
@@ -94,19 +96,27 @@ export function createLibrary() {
       const pic = raw ? fromSave(raw, ART_IDS) : null;
       return pic && pic.id === id ? pic : null;
     },
-    /** whether the picture is really on the device after this */
+    /** whether the picture is really on the device after this. whatever is in the slot and was not
+     * written by this tab (an older version, another tab, a broken write) is read first, and if it
+     * is not a readable picture it is set aside before anything is written over it */
     keep(pic: Picture): boolean {
       const key = PREFIX + pic.id;
-      if (unreadable.has(key)) {
-        const raw = tryReadSlot(key);
-        if (raw === undefined) return false;
-        if (raw !== null && !keepAside(pic.id, raw)) return false;
-        unreadable.delete(key);
+      const raw = tryReadSlot(key);
+      if (raw === undefined) return false;
+      if (raw !== null && raw !== written.get(key) && (unreadable.has(key) || !checkSave(raw, ART_IDS))) {
+        if (!keepAside(pic.id, raw)) return false;
       }
-      return writeSlot(key, toSave(pic));
+      unreadable.delete(key);
+      const next = toSave(pic);
+      if (!writeSlot(key, next)) return false;
+      written.set(key, next);
+      return true;
     },
     /** whether the picture is really gone after this */
-    forget: (id: string) => removeSlot(PREFIX + id),
+    forget(id: string) {
+      written.delete(PREFIX + id);
+      return removeSlot(PREFIX + id);
+    },
   };
 }
 export type Library = ReturnType<typeof createLibrary>;

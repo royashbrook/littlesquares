@@ -44,7 +44,38 @@ test("the preview counts its spots, and more detail means more spots", async ({ 
   expect(await count()).toBeGreaterThan(low * 4);
 });
 
-test("the preview is made off the page, so the screen never freezes while it is made", async ({ page }) => {
+/** makes the biggest previews and returns how long the page's own clock stood still meanwhile, in
+ * total over every stretch longer than 50ms: that is time the screen was frozen. a total, not the
+ * single longest stretch, so one stray garbage-collection pause cannot decide the test */
+async function stillest(page) {
+  await page.goto("/");
+  await page.locator("#make").click();
+  await page.locator("#photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png(photo(640, 640, 9)) });
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await page.locator("#more").click();
+  await page.locator("#more").click();
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await page.evaluate(() => {
+    window.__stalled = 0;
+    let last = performance.now();
+    window.__ticker = setInterval(() => {
+      const now = performance.now();
+      if (now - last > 50) window.__stalled += now - last;
+      last = now;
+    }, 4);
+  });
+  // twelve big previews: on the page each one is a stall, so the yardstick grows with the work,
+  // while a stray pause stays one pause
+  for (const style of ["shapes", "squares", "shapes", "squares"])
+    for (const detail of ["100", "90", "80"]) {
+      await page.locator(`#style-${style}`).click();
+      await page.locator("#detail").fill(detail);
+      await expect(page.locator("#make-it")).toBeEnabled();
+    }
+  return page.evaluate(() => { clearInterval(window.__ticker); return window.__stalled; });
+}
+
+test("the preview is made off the page, so the screen never freezes while it is made", async ({ page, browser }) => {
   await page.addInitScript(() => {
     const Real = window.Worker;
     window.__workers = 0;
@@ -55,37 +86,51 @@ test("the preview is made off the page, so the screen never freezes while it is 
       }
     };
   });
-  await page.goto("/");
-  await page.locator("#make").click();
-  await page.locator("#photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png(photo(640, 640, 9)) });
-  await expect(page.locator("#make-it")).toBeEnabled();
-  await page.locator("#more").click();
-  await page.locator("#more").click();
-  await expect(page.locator("#make-it")).toBeEnabled();
-  // watch the page's own clock while the biggest previews are made: a long gap is a frozen screen
-  await page.evaluate(() => {
-    window.__gap = 0;
-    let last = performance.now();
-    window.__ticker = setInterval(() => {
-      const now = performance.now();
-      window.__gap = Math.max(window.__gap, now - last);
-      last = now;
-    }, 4);
-  });
-  for (const style of ["shapes", "squares", "shapes"]) {
-    await page.locator(`#style-${style}`).click();
-    await page.locator("#detail").fill("100");
-    await expect(page.locator("#make-it")).toBeEnabled();
-    await page.locator("#detail").fill("90");
-    await expect(page.locator("#make-it")).toBeEnabled();
-  }
-  const gap = await page.evaluate(() => { clearInterval(window.__ticker); return window.__gap; });
+  const withWorker = await stillest(page);
   expect(await page.evaluate(() => window.__workers)).toBeGreaterThan(0);
-  expect(gap, `the page stood still for ${Math.round(gap)}ms`).toBeLessThan(100);
+  // the yardstick: the same previews in the same run on the same machine, with no worker to be had,
+  // so the engine runs on the page. a slow machine makes both slower; the worker still has to win
+  // by a wide margin
+  const other = await browser.newContext({ viewport: page.viewportSize() });
+  await other.addInitScript(() => { window.Worker = undefined; });
+  const without = await stillest(await other.newPage());
+  await other.close();
+  const said = `the page stood still for ${Math.round(withWorker)}ms in all with the worker, ${Math.round(without)}ms without`;
+  console.log(said);
+  // six big previews made on the page freeze it every time; that has to show, or there is nothing to compare
+  expect(without, `${said}: the engine on the page should be a real stall to compare against`).toBeGreaterThan(300);
+  expect(withWorker, said).toBeLessThan(without / 3);
   // and what it made is a real puzzle that paints
   await page.locator("#make-it").click();
   await expect(page.locator(".painter")).toBeVisible();
   expect(await paintSpots(page, 3)).toBe(3);
+});
+
+test("a preview worker that never answers does not leave the screen stuck", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__jobs = 0;
+    // a worker that takes every job and never replies
+    window.Worker = class {
+      constructor() { this.onmessage = null; this.onerror = null; }
+      postMessage() { window.__jobs++; }
+      terminate() {}
+      addEventListener() {}
+      removeEventListener() {}
+    };
+  });
+  await page.goto("/");
+  await page.locator("#make").click();
+  await page.locator("#photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png(photo(400, 400, 6)) });
+  // the page makes it itself once the worker has had its chance
+  await expect(page.locator("#make-it")).toBeEnabled({ timeout: 15000 });
+  expect(await page.evaluate(() => window.__jobs)).toBeGreaterThan(0);
+  await expect(page.locator("#spots")).toContainText("spots");
+  // and it keeps working after that, without waiting on the silent worker again
+  await page.locator("#style-squares").click();
+  await page.locator("#detail").fill("0");
+  await expect(page.locator("#spots")).toContainText("256 spots", { timeout: 3000 });
+  await page.locator("#make-it").click();
+  await expect(page.locator(".painter")).toBeVisible();
 });
 
 test("a photo that cannot be opened leaves the one already picked working", async ({ page }) => {

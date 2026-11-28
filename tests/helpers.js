@@ -83,31 +83,65 @@ export async function makeFromPhoto(page, { style = "shapes", detail = null, mor
 
 /** two fingers on the picture: they start from and end at the given points. by default both land
  * at once. `late` lands the second finger that many ms after the first, and `drift` moves the first
- * finger that far meanwhile, the way a real hand starts a pinch on an ipad */
+ * finger that far meanwhile, the way a real hand starts a pinch on an ipad. the time is the board's
+ * own touch clock, set for each event, so 60ms is exactly 60ms however slow the machine running the
+ * test is. the board's clock is put back afterwards */
 export const fingers = (page, a0, b0, a1, b1, { steps = 12, late = 0, drift = null } = {}) =>
-  page.evaluate(async ([a0, b0, a1, b1, steps, late, drift]) => {
-    const c = document.querySelector(".stage canvas");
+  page.evaluate(([a0, b0, a1, b1, steps, late, drift]) => {
+    const c = document.querySelector(".stage canvas"), board = window.__littlesquaresBoard;
+    const real = board.now;
+    let t = 1000;
+    board.now = () => t;
     const ev = (type, id, p) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: id === 31, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
-    const at = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    ev("pointerdown", 31, a0);
-    let a = a0;
-    if (late) {
-      const target = drift ? { x: a0.x + drift.x, y: a0.y + drift.y } : a0;
-      for (let k = 1; k <= 4; k++) {
-        await wait(late / 4);
-        a = at(a0, target, k / 4);
-        ev("pointermove", 31, a);
+    const at = (p, q, k) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+    try {
+      ev("pointerdown", 31, a0);
+      let a = a0;
+      if (late) {
+        const target = drift ? { x: a0.x + drift.x, y: a0.y + drift.y } : a0;
+        for (let k = 1; k <= 4; k++) {
+          t = 1000 + (late * k) / 4;
+          a = at(a0, target, k / 4);
+          ev("pointermove", 31, a);
+        }
       }
+      ev("pointerdown", 32, b0);
+      for (let k = 1; k <= steps; k++) {
+        t += 8;
+        ev("pointermove", 31, at(a, a1, k / steps));
+        ev("pointermove", 32, at(b0, b1, k / steps));
+      }
+      ev("pointerup", 31, a1);
+      ev("pointerup", 32, b1);
+    } finally {
+      board.now = real;
     }
-    ev("pointerdown", 32, b0);
-    for (let k = 1; k <= steps; k++) {
-      ev("pointermove", 31, at(a, a1, k / steps));
-      ev("pointermove", 32, at(b0, b1, k / steps));
-    }
-    ev("pointerup", 31, a1);
-    ev("pointerup", 32, b1);
   }, [a0, b0, a1, b1, steps, late, drift]);
+
+/** one finger down at a point, moved `drift` after `ms` of the board's touch clock, then lifted */
+export const fingerHeld = (page, from, drift, ms) =>
+  page.evaluate(([from, drift, ms]) => {
+    const c = document.querySelector(".stage canvas"), board = window.__littlesquaresBoard;
+    const real = board.now;
+    let t = 1000;
+    board.now = () => t;
+    const ev = (type, p) => c.dispatchEvent(new PointerEvent(type, { pointerId: 61, pointerType: "touch", isPrimary: true, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    try {
+      ev("pointerdown", from);
+      let p = from;
+      for (let k = 1; k <= 4; k++) {
+        t = 1000 + (ms * k) / 4;
+        p = { x: from.x + (drift.x * k) / 4, y: from.y + (drift.y * k) / 4 };
+        ev("pointermove", p);
+      }
+      // still down: how much it has painted before the lift says whether it became a drag yet
+      const before = window.__littlesquares.state().picture.filled;
+      ev("pointerup", p);
+      return before;
+    } finally {
+      board.now = real;
+    }
+  }, [from, drift, ms]);
 
 /** one finger dragged from one point to another over `ms` milliseconds */
 export const touchDrag = (page, from, to, ms, steps = 12) =>

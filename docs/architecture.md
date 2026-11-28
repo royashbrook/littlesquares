@@ -34,7 +34,7 @@ line pieces a frame.
 | engine | `src/engine/` | no dom, deterministic for a given raster. resample, quantize, spots, paint rules, save, thumbnails |
 | our pictures | `src/content/pictures.ts` | twelve 24x24 pixel-art originals, authored here as strings |
 | photo reading | `src/ui/photo.ts` | createImageBitmap with `imageOrientation: "from-image"`, shrunk to 1024 at once, cropped to a 400 square |
-| preview | `src/ui/preview.worker.ts` | the engine in a module worker (same origin, `worker-src 'self'`), so sliders never freeze the page; falls back to the page if a worker cannot start |
+| preview | `src/ui/preview.worker.ts` | the engine in a module worker (same origin, `worker-src 'self'`), so sliders never freeze the page; falls back to the page if a worker cannot start, or has not answered a job within 5 seconds |
 | painting surface | `src/ui/board.ts` | view, gestures, drawing. paints only through the engine's `tryFill` |
 | storage | `src/lib/library.ts` | one localStorage slot per picture; the gallery keeps entries, not puzzles |
 | sound | `src/lib/sound.ts` | synthesized on demand, starts on a touch, nothing loaded |
@@ -70,7 +70,8 @@ a tap paints the spot under it. a drag that starts on a spot of the chosen color
 path; a drag from anywhere else moves the picture; two fingers zoom and move. on an ipad the second
 finger of a pinch lands up to ~60ms after the first, so a touch drag starts painting only after it
 has moved past 8px and lasted 150ms; a second finger before that makes a pinch that paints nothing,
-and a stroke lifted before then paints the path it took.
+and a stroke lifted before then paints the path it took. the hold is timed on the board's own touch
+clock, which the tests drive directly, so the pinch tests land fingers at exact times on any machine.
 
 ## saves
 
@@ -80,11 +81,14 @@ reads each save through that full check but keeps only an entry (a few numbers a
 thumbnail); the spots are built from the labels only when a picture is opened, so launch costs a few
 kilobytes per picture however many there are.
 
-a slot that cannot be read is never written over. a built-in's id is fixed, so before a picture
-saves to a slot that held an unreadable save, that save is copied to `littlesquares:kept:<id>`; if the
-copy cannot be made, the new painting is not saved and the screen says so. writes report whether they
-stuck; a full or blocked store shows a plain note and painting carries on. a built-in is only saved
-once something is painted. a delete that does not stick leaves the picture and says so.
+a slot that cannot be read is never written over. before any save, whatever is in the slot that this
+tab did not write itself (a save from an older version, another tab, a broken write) is read, and if
+it is not a readable picture it is copied to `littlesquares:kept:<id>` first; if the copy cannot be
+made, the new painting is not saved and the screen says so. a built-in that was there at launch but
+cannot be read when opened is not started fresh under its name. writes report whether they stuck; a
+full or blocked store shows a plain note and painting carries on. a built-in is only saved once
+something is painted. a delete always asks the store to let the picture go (an older save may be
+there even when the latest one failed), and one that does not stick leaves the picture and says so.
 
 ## proof
 

@@ -93,8 +93,15 @@
     sound.play("tap");
     const id = builtinId(art.id, style);
     const had = entries.find((e) => e.id === id);
-    const pic = had && (unsaved.get(id) ?? lib.open(id));
-    if (pic) return open(pic);
+    if (had) {
+      const pic = unsaved.get(id) ?? lib.open(id);
+      if (pic) return open(pic);
+      // it was there and now cannot be read: never start a fresh one under its name
+      sheet = "";
+      reload();
+      notice = "That picture could not be opened. It is kept safe.";
+      return;
+    }
     const puzzle = makeBuiltin(art, style), now = Date.now();
     // a built-in is only saved once something is painted on it
     open({ id, kind: "builtin", art: art.id, puzzle, filled: new Uint8Array(puzzle.regions.length), created: now, updated: now });
@@ -132,9 +139,12 @@
     const id = pendingDelete.id;
     pendingDelete = null;
     sheet = "";
-    // only a picture that is really gone leaves the gallery
-    if (unsaved.has(id) || (!blocked && lib.forget(id))) {
-      unsaved.delete(id);
+    // the copy held here goes either way. the stored one is always asked to go too, even for a
+    // picture whose last save failed: an older save of it may still be there, and only the store can
+    // say it is gone. a blocked store holds nothing this tab could have written
+    unsaved.delete(id);
+    const gone = blocked || lib.forget(id);
+    if (gone) {
       entries = entries.filter((e) => e.id !== id);
       notice = "";
     } else notice = "That picture could not be deleted right now. Try again in a moment.";

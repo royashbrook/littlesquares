@@ -1,5 +1,8 @@
 import { test, expect } from "./fixtures.js";
-import { choose, fingers, makeFromPhoto, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo, touchDrag } from "./helpers.js";
+import { choose, fingerHeld, fingers, makeFromPhoto, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo, touchDrag } from "./helpers.js";
+
+/** the board waits this long (its HOLD) before a touch drag paints */
+const HOLD = 150;
 
 test("a pinch never paints, even when the second finger lands late on a drifting first", async ({ page }) => {
   await page.goto("/");
@@ -9,17 +12,40 @@ test("a pinch never paints, even when the second finger lands late on a drifting
   const grass = spots.filter((s) => s.y === 22).sort((p, q) => p.x - q.x);
   const target = grass[Math.floor(grass.length / 2)];
   await choose(page, target.color);
-  const a = await pointOf(page, target.id);
-  const b = { x: a.x + 90, y: a.y - 60 };
   const spread = (p, q) => ({ x: p.x + (p.x - q.x) * 0.6, y: p.y + (p.y - q.y) * 0.6 });
-  // as an ipad sends it: the first finger drifts 12px over 60ms before the second one arrives
-  await fingers(page, a, b, spread(a, b), spread(b, a), { late: 60, drift: { x: 12, y: 0 } });
-  expect((await state(page)).picture.filled).toBe(0);
+  const pinch = async (opts) => {
+    // from the whole picture each time, so the first finger is on the same spot every time
+    await page.locator("#fit").click();
+    await expect.poll(async () => { const s = await state(page); return s.view.scale - s.view.fitScale; }).toBeLessThan(0.01);
+    const a = await pointOf(page, target.id), b = { x: a.x + 90, y: a.y - 60 };
+    await fingers(page, a, b, spread(a, b), spread(b, a), opts);
+    const s = await state(page);
+    expect(s.view.scale, "it really was a pinch").toBeGreaterThan(s.view.fitScale);
+    return s.picture.filled;
+  };
+  // as an ipad sends it: the first finger drifts 12px over 60ms before the second one arrives. the
+  // times are the board's own clock, so this is exact on any machine
+  expect(await pinch({ late: 60, drift: { x: 12, y: 0 } })).toBe(0);
+  // right up to the edge of the wait
+  expect(await pinch({ late: HOLD - 10, drift: { x: 12, y: 0 } })).toBe(0);
   // and the cases that were already right stay right: both together, or late with no drift
-  await fingers(page, a, b, spread(a, b), spread(b, a));
-  await fingers(page, a, b, spread(a, b), spread(b, a), { late: 60 });
-  expect((await state(page)).picture.filled).toBe(0);
-  expect((await state(page)).view.scale).toBeGreaterThan((await state(page)).view.fitScale);
+  expect(await pinch({})).toBe(0);
+  expect(await pinch({ late: 60 })).toBe(0);
+});
+
+test("the wait before a touch drag paints is the board's clock, and it is not endless", async ({ page }) => {
+  await page.goto("/");
+  await openArt(page, "house", "squares");
+  const grass = (await todo(page)).filter((s) => s.y === 22).sort((p, q) => p.x - q.x);
+  await choose(page, grass[0].color);
+  // a finger that moves past the slop after the wait is a drag: it has painted before it lifts
+  const after = await fingerHeld(page, await pointOf(page, grass[0].id), { x: 14, y: 0 }, HOLD + 10);
+  expect(after).toBeGreaterThan(0);
+  // the same move inside the wait has painted nothing until it lifts, then paints where it went
+  const before = (await state(page)).picture.filled;
+  const inside = await fingerHeld(page, await pointOf(page, grass[6].id), { x: 14, y: 0 }, HOLD - 10);
+  expect(inside).toBe(before);
+  expect((await state(page)).picture.filled).toBeGreaterThan(before);
 });
 
 test("a finger dragged along paints, whether slow or quick", async ({ page }) => {

@@ -23,6 +23,9 @@
   let worker: Worker | null = null;
   let noWorker = false;
   let seq = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  /** the biggest preview takes well under a second on a tablet; five is a worker that is not coming back */
+  const WORKER_WAIT = 5000;
   let cropCanvas = $state<HTMLCanvasElement>();
   let cropBox = $state<HTMLDivElement>();
   let previewCanvas = $state<HTMLCanvasElement>();
@@ -120,6 +123,7 @@
       worker.onmessage = (e: MessageEvent<PreviewResult>) => {
         // only the answer to the newest question counts, and only once no newer change is waiting
         if (e.data.seq !== seq || timer) return;
+        clearTimeout(waiting);
         const { seq: _, ...rest } = e.data;
         preview = rest;
         working = false;
@@ -148,6 +152,16 @@
     const w = engine();
     if (w) {
       w.postMessage(job, [job.raster.data.buffer]);
+      // a worker that never answers must not leave the screen stuck: after a generous wait the
+      // page makes the preview itself, and keeps doing so
+      clearTimeout(waiting);
+      waiting = setTimeout(() => {
+        if (job.seq !== seq || timer || !working) return;
+        worker?.terminate();
+        worker = null;
+        noWorker = true;
+        build();
+      }, WORKER_WAIT);
       return;
     }
     const p = makePuzzle(job.raster, job);
@@ -178,6 +192,7 @@
   /** nothing of the photo is kept once this screen is done with it */
   function forget() {
     if (timer) clearTimeout(timer);
+    clearTimeout(waiting);
     worker?.terminate();
     worker = null;
     seq++;
