@@ -95,7 +95,10 @@ test("a photo that cannot be opened leaves the one already picked working", asyn
   await expect(page.locator("#make-it")).toBeEnabled();
   await page.locator("#photo").setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("this is not a picture") });
   await expect(page.locator(".choose .note")).toContainText("could not be opened");
-  // the first photo is still there: the preview still follows the controls, and it still makes
+  // the first photo is still there: the square still moves over it, the preview still follows the
+  // controls, and it still makes
+  await page.locator("#closer").fill("1.6");
+  await expect(page.locator("#make-it")).toBeEnabled();
   await page.locator("#style-squares").click();
   await page.locator("#detail").fill("0");
   await expect(page.locator("#make-it")).toBeEnabled();
