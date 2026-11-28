@@ -107,15 +107,15 @@
     observer = new ResizeObserver(() => board?.resize(host.clientWidth, host.clientHeight));
     observer.observe(host);
     board.resize(host.clientWidth, host.clientHeight);
-    (window as unknown as { __paintpatchBoard?: Board }).__paintpatchBoard = board;
+    (window as unknown as { __littlesquaresBoard?: Board }).__littlesquaresBoard = board;
   });
   onDestroy(() => {
     observer?.disconnect();
     board?.destroy();
     if (wiggleTimer) clearTimeout(wiggleTimer);
     if (hintTimer) clearTimeout(hintTimer);
-    const w = window as unknown as { __paintpatchBoard?: Board };
-    if (w.__paintpatchBoard === board) delete w.__paintpatchBoard;
+    const w = window as unknown as { __littlesquaresBoard?: Board };
+    if (w.__littlesquaresBoard === board) delete w.__littlesquaresBoard;
   });
 </script>
 

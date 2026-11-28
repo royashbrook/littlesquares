@@ -188,9 +188,9 @@
     document.addEventListener("visibilitychange", visibility);
     addEventListener("pagehide", leaving);
     addEventListener("storage", onStorage);
-    const board = () => (window as unknown as { __paintpatchBoard?: Board }).__paintpatchBoard;
+    const board = () => (window as unknown as { __littlesquaresBoard?: Board }).__littlesquaresBoard;
     // a window into the game for the tests, the same way a player sees it. nothing here changes anything
-    (window as unknown as { __paintpatch: unknown }).__paintpatch = {
+    (window as unknown as { __littlesquares: unknown }).__littlesquares = {
       state: () => {
         const b = board();
         return {
@@ -264,7 +264,7 @@
 
 {#if sheet === "about"}
   <Sheet label="about" onClose={() => (sheet = "")}>
-    <h2 class="sheet-title">Paint Patch</h2>
+    <h2 class="sheet-title">Little Squares</h2>
     <p>Color by number. Paint our own pictures, or make one from your own photo. The photo never leaves this device: only the numbered puzzle is kept.</p>
     <div class="sheetbtns">
       <button id="sound" class="secondary" role="switch" aria-checked={soundOn} onclick={() => setSound(!soundOn)}>Sound: {soundOn ? "on" : "off"}</button>
@@ -331,7 +331,7 @@
   </Sheet>
 {:else if sheet === "ios"}
   <Sheet label="install" onClose={() => (sheet = "")}>
-    <h2 class="sheet-title">Install Paint Patch</h2>
+    <h2 class="sheet-title">Install Little Squares</h2>
     <p>In Safari, tap the <b>share</b> button, then <b>Add to Home Screen</b>.</p>
     <button id="close" class="primary" onclick={() => (sheet = "")}>Back</button>
   </Sheet>

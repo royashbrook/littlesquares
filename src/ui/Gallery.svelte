@@ -38,7 +38,7 @@
 
 <main class="gallery">
   <div class="topbar">
-    <h1 class="wordmark">Paint Patch</h1>
+    <h1 class="wordmark">Little Squares</h1>
     <button id="howto" class="secondary" onclick={onHowto}>How to play</button>
     <button id="about" class="secondary" onclick={onAbout}>About</button>
   </div>

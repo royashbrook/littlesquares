@@ -1,9 +1,11 @@
 {
-  // Paint Patch is a working name. nothing deploys until the real name, its origin and the
-  // release gates are chosen; then this gains the account and a custom_domain route, the same
-  // pattern as the other house games (Cloudflare Workers static assets).
+  // Little Squares on its own origin, served as Cloudflare Workers static assets, the same
+  // pattern as the other house games. custom_domain provisions the DNS record and
+  // the cert, so the hostname is declared here rather than clicked into a dashboard.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "paintpatch",
+  "name": "littlesquares",
+  "account_id": "b13c1cf2483bdad430b91ae25126e984",
   "compatibility_date": "2026-11-28",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "littlesquares.royashbrook.com", "custom_domain": true }]
 }

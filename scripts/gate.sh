@@ -4,13 +4,13 @@
 #   npm ci, type check, unit tests, the content verifier, build, playwright on chromium and webkit
 #   against the built artifact, then the house checker against that build served with the live headers.
 # every step runs even after one fails, so the log shows all of it. the log ends GATE PASS or GATE FAIL.
-#   bash scripts/gate.sh [log file]        default /tmp/jb/paintpatch-local.log
+#   bash scripts/gate.sh [log file]        default /tmp/jb/littlesquares-local.log
 set -uo pipefail
-log="${1:-/tmp/jb/paintpatch-local.log}"
+log="${1:-/tmp/jb/littlesquares-local.log}"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 checker="${HOUSE_CHECK:-$repo/../kidgames/tools/check.mjs}"
 mkdir -p "$(dirname "$log")" /tmp/jb
-work="$(mktemp -d /tmp/jb/pp-full-XXXXXX)"
+work="$(mktemp -d /tmp/jb/ls-full-XXXXXX)"
 exec >"$log" 2>&1
 
 status=0
@@ -20,7 +20,7 @@ step() {
   if "$@"; then echo "=== ok: $*"; else echo "=== FAILED ($?): $*"; status=1; fi
 }
 
-echo "paintpatch local gate, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+echo "littlesquares local gate, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 git clone --quiet "$repo" "$work/repo" || { echo "GATE FAIL: could not clone"; exit 1; }
 cd "$work/repo" || exit 1
 echo "source $(git rev-parse HEAD) in $work/repo"

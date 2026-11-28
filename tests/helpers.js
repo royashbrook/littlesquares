@@ -4,8 +4,8 @@ import { artById } from "../src/content/pictures.ts";
 import { toSave } from "../src/engine/save.ts";
 import { photo, png } from "./raster.js";
 
-export const PREFIX = "paintpatch:pic:";
-export const SETTINGS = "paintpatch:settings";
+export const PREFIX = "littlesquares:pic:";
+export const SETTINGS = "littlesquares:settings";
 export const SIZES = {
   "ipad portrait": { width: 820, height: 1180 },
   "ipad landscape": { width: 1180, height: 820 },
@@ -13,10 +13,10 @@ export const SIZES = {
 };
 
 /** what the page is really holding */
-export const state = (page) => page.evaluate(() => window.__paintpatch.state());
+export const state = (page) => page.evaluate(() => window.__littlesquares.state());
 /** every spot still to paint on the open picture */
-export const todo = (page) => page.evaluate(() => window.__paintpatch.todo());
-export const pointOf = (page, id) => page.evaluate((i) => window.__paintpatch.point(i), id);
+export const todo = (page) => page.evaluate(() => window.__littlesquares.todo());
+export const pointOf = (page, id) => page.evaluate((i) => window.__littlesquares.point(i), id);
 
 /** a built-in picture, saved before the page's own scripts run, with some or all of it painted */
 export function savedArt(art, style, paint = "all") {

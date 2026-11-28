@@ -74,7 +74,7 @@ test("while a big picture is pinched, outlines wait, and come back when it stops
       ev("pointermove", 52, m.x + 30 + k);
       await new Promise(requestAnimationFrame);
     }
-    window.__during = window.__paintpatch.state().drawn;
+    window.__during = window.__littlesquares.state().drawn;
     ev("pointerup", 51, m.x - 34);
     ev("pointerup", 52, m.x + 34);
   }, mid);

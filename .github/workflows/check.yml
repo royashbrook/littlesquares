@@ -1,4 +1,4 @@
-name: Paint Patch checks
+name: Little Squares checks
 on: [push, pull_request]
 permissions:
   contents: read

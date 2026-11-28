@@ -2,7 +2,7 @@
 export {};
 declare const __BUILD_ID__: string;
 const worker = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = `paintpatch-${__BUILD_ID__}`;
+const CACHE = `littlesquares-${__BUILD_ID__}`;
 // The builder substitutes emitted paths, including bundled licences.
 const SHELL = JSON.parse("__SHELL_ASSETS__") as string[];
 worker.addEventListener("install", (event) => {
@@ -38,7 +38,7 @@ worker.addEventListener("message", (event) => {
           return;
         await Promise.all(
           (await caches.keys())
-            .filter((key) => key.startsWith("paintpatch-") && key !== CACHE)
+            .filter((key) => key.startsWith("littlesquares-") && key !== CACHE)
             .map((key) => caches.delete(key)),
         );
       })(),

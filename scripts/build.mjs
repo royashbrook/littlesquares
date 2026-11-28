@@ -30,9 +30,9 @@ for (const file of [
 ])
   hash.update(file).update(await readFile(file));
 const id = hash.digest("hex").slice(0, 12);
-process.env.PAINTPATCH_BUILD = id;
-process.env.PAINTPATCH_VERSION = identity.version;
-process.env.PAINTPATCH_SOURCE = identity.source;
+process.env.LITTLESQUARES_BUILD = id;
+process.env.LITTLESQUARES_VERSION = identity.version;
+process.env.LITTLESQUARES_SOURCE = identity.source;
 await build();
 await writeFile(
   "dist/version.json",
@@ -57,5 +57,5 @@ if (completeWorker.includes("__SHELL_ASSETS__"))
   throw Error("Worker precache substitution failed");
 await writeFile("dist/sw.js", completeWorker);
 console.log(
-  `Built Paint Patch ${identity.version} / ${id}; ${assets.length} precached paths`,
+  `Built Little Squares ${identity.version} / ${id}; ${assets.length} precached paths`,
 );

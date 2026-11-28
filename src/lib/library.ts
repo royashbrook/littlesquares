@@ -12,9 +12,9 @@ import { thumbnail, type Thumb } from "../engine/thumb.ts";
 import type { Style } from "../engine/types.ts";
 import { keysWith, removeSlot, tryReadSlot, writeSlot } from "./storage.ts";
 
-export const PREFIX = "paintpatch:pic:";
-export const KEPT = "paintpatch:kept:";
-export const SETTINGS = "paintpatch:settings";
+export const PREFIX = "littlesquares:pic:";
+export const KEPT = "littlesquares:kept:";
+export const SETTINGS = "littlesquares:settings";
 const MAX_KEPT = 20;
 
 export interface Entry {

@@ -19,7 +19,7 @@ test("the page and the about sheet carry the house ethos, word for word", async 
   const manifest = await (await page.request.get("/manifest.json")).json();
   expect(manifest.description).toContain(ETHOS);
   await page.locator("#about").click();
-  await expect(page.locator(".sheet-title")).toHaveText("Paint Patch");
+  await expect(page.locator(".sheet-title")).toHaveText("Little Squares");
   await expect(page.locator(".ethos")).toHaveText(ETHOS);
   await expect(page.locator(".maker-mark")).toContainText("made with love by");
   await expect(page.locator(".maker-mark a")).toHaveCount(3);
