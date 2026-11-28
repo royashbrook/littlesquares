@@ -44,6 +44,67 @@ test("the preview counts its spots, and more detail means more spots", async ({ 
   expect(await count()).toBeGreaterThan(low * 4);
 });
 
+test("the preview is made off the page, so the screen never freezes while it is made", async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = window.Worker;
+    window.__workers = 0;
+    window.Worker = class extends Real {
+      constructor(...args) {
+        super(...args);
+        window.__workers++;
+      }
+    };
+  });
+  await page.goto("/");
+  await page.locator("#make").click();
+  await page.locator("#photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png(photo(640, 640, 9)) });
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await page.locator("#more").click();
+  await page.locator("#more").click();
+  await expect(page.locator("#make-it")).toBeEnabled();
+  // watch the page's own clock while the biggest previews are made: a long gap is a frozen screen
+  await page.evaluate(() => {
+    window.__gap = 0;
+    let last = performance.now();
+    window.__ticker = setInterval(() => {
+      const now = performance.now();
+      window.__gap = Math.max(window.__gap, now - last);
+      last = now;
+    }, 4);
+  });
+  for (const style of ["shapes", "squares", "shapes"]) {
+    await page.locator(`#style-${style}`).click();
+    await page.locator("#detail").fill("100");
+    await expect(page.locator("#make-it")).toBeEnabled();
+    await page.locator("#detail").fill("90");
+    await expect(page.locator("#make-it")).toBeEnabled();
+  }
+  const gap = await page.evaluate(() => { clearInterval(window.__ticker); return window.__gap; });
+  expect(await page.evaluate(() => window.__workers)).toBeGreaterThan(0);
+  expect(gap, `the page stood still for ${Math.round(gap)}ms`).toBeLessThan(100);
+  // and what it made is a real puzzle that paints
+  await page.locator("#make-it").click();
+  await expect(page.locator(".painter")).toBeVisible();
+  expect(await paintSpots(page, 3)).toBe(3);
+});
+
+test("a photo that cannot be opened leaves the one already picked working", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#make").click();
+  await page.locator("#photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png(photo(400, 300, 4)) });
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await page.locator("#photo").setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("this is not a picture") });
+  await expect(page.locator(".choose .note")).toContainText("could not be opened");
+  // the first photo is still there: the preview still follows the controls, and it still makes
+  await page.locator("#style-squares").click();
+  await page.locator("#detail").fill("0");
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await expect(page.locator("#spots")).toContainText("256 spots");
+  await page.locator("#make-it").click();
+  await expect(page.locator(".painter")).toBeVisible();
+  expect((await state(page)).picture.spots).toBe(256);
+});
+
 test("the photo itself is never stored, only the numbered puzzle", async ({ page }) => {
   await page.goto("/");
   await makeFromPhoto(page, { style: "shapes", width: 640, height: 480 });

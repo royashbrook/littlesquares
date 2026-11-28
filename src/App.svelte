@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { builtinId, makeBuiltin } from "./content/builtin.ts";
+  import { builtinId, fadedThumb, makeBuiltin } from "./content/builtin.ts";
   import type { Art } from "./content/pictures.ts";
   import { filledCount, isDone } from "./engine/paint.ts";
   import type { Picture } from "./engine/save.ts";
   import type { Puzzle, Style } from "./engine/types.ts";
   import { installControl } from "./install.ts";
-  import { forget, keep, loadShelf, newPhotoId, PREFIX, SETTINGS } from "./lib/library.ts";
+  import { createLibrary, entryOf, newPhotoId, PREFIX, SETTINGS, type Entry } from "./lib/library.ts";
   import { createSound } from "./lib/sound.ts";
   import { readJson, writeJson } from "./lib/storage.ts";
   import { updateControl, type UpdateCheck } from "./pwa.ts";
@@ -20,32 +20,35 @@
 
   const ETHOS = "no ads, no lives, no timers, nothing to buy, no accounts, no cookies, nothing sold or shared.";
 
-  const shelf = loadShelf();
+  const lib = createLibrary();
+  const shelf = lib.load();
   const prefs = readJson(SETTINGS, { sound: true });
   const sound = createSound(prefs.sound !== false);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-  let pictures = $state.raw<Picture[]>(shelf.pictures);
+  let entries = $state.raw<Entry[]>(shelf.entries);
   let unreadable = $state(shelf.unreadable);
   let blocked = $state(shelf.blocked);
   let screen = $state<"gallery" | "maker" | "paint" | "done">("gallery");
   let current = $state.raw<Picture | null>(null);
   let fresh = $state(false);
   let saved = $state(!shelf.blocked);
-  let stamp = $state(0);
+  let notice = $state("");
   let sheet = $state<"" | "about" | "howto" | "ios" | "delete" | "again" | "style">("");
-  let pendingDelete = $state.raw<Picture | null>(null);
+  let pendingDelete = $state.raw<Entry | null>(null);
   let pendingArt = $state.raw<Art | null>(null);
   let soundOn = $state(prefs.sound !== false);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
+  /** pictures the store would not take: they live here until it does, so they can still be reopened */
+  const unsaved = new Map<string, Picture>();
 
   // ------------------------------------------------------------------ saving
   function store(pic: Picture) {
-    pictures = [...pictures.filter((p) => p.id !== pic.id), pic];
-    stamp++;
-    if (blocked) return false;
-    saved = keep(pic);
+    entries = [...entries.filter((e) => e.id !== pic.id), entryOf(pic)];
+    saved = !blocked && lib.keep(pic);
+    if (saved) unsaved.delete(pic.id);
+    else unsaved.set(pic.id, pic);
     return saved;
   }
   /** a fill marks the picture dirty and it is written a moment later, or at once when the page goes */
@@ -70,13 +73,28 @@
     current = pic;
     fresh = false;
     sheet = "";
+    notice = "";
     screen = isDone(pic.puzzle, pic.filled) ? "done" : "paint";
+  }
+  /** a gallery entry's whole picture, built only now */
+  function openEntry(e: Entry) {
+    const pic = unsaved.get(e.id) ?? lib.open(e.id);
+    if (pic) return open(pic);
+    // gone or changed underneath us (another tab, say): show what is really stored
+    reload();
+    notice = "That picture could not be opened.";
+  }
+  function reload() {
+    const next = lib.load();
+    entries = [...next.entries.filter((e) => !unsaved.has(e.id)), ...[...unsaved.values()].map(entryOf)];
+    unreadable = next.unreadable;
   }
   function openArt(art: Art, style: Style) {
     sound.play("tap");
     const id = builtinId(art.id, style);
-    const had = pictures.find((p) => p.id === id);
-    if (had) return open(had);
+    const had = entries.find((e) => e.id === id);
+    const pic = had && (unsaved.get(id) ?? lib.open(id));
+    if (pic) return open(pic);
     const puzzle = makeBuiltin(art, style), now = Date.now();
     // a built-in is only saved once something is painted on it
     open({ id, kind: "builtin", art: art.id, puzzle, filled: new Uint8Array(puzzle.regions.length), created: now, updated: now });
@@ -112,19 +130,23 @@
   function remove() {
     if (!pendingDelete) return;
     const id = pendingDelete.id;
-    if (!blocked) forget(id);
-    pictures = pictures.filter((p) => p.id !== id);
     pendingDelete = null;
     sheet = "";
+    // only a picture that is really gone leaves the gallery
+    if (unsaved.has(id) || (!blocked && lib.forget(id))) {
+      unsaved.delete(id);
+      entries = entries.filter((e) => e.id !== id);
+      notice = "";
+    } else notice = "That picture could not be deleted right now. Try again in a moment.";
   }
   function setSound(on: boolean) {
     soundOn = on;
     writeJson(SETTINGS, { sound: on });
     sound.set(on);
   }
-  const startedOf = (art: Art, style: Style) => pictures.find((p) => p.id === builtinId(art.id, style)) ?? null;
-  const progress = (p: Picture | null) =>
-    !p || !filledCount(p.filled) ? "not started" : isDone(p.puzzle, p.filled) ? "done" : `${Math.floor((filledCount(p.filled) / p.puzzle.regions.length) * 100)}% painted`;
+  const startedOf = (art: Art, style: Style) => entries.find((e) => e.id === builtinId(art.id, style)) ?? null;
+  const progress = (e: Entry | null) =>
+    !e || !e.painted ? "not started" : e.done ? "done" : `${Math.floor((e.painted / e.spots) * 100)}% painted`;
 
   // ------------------------------------------------------------------ shell
   let installVisible = $state(false);
@@ -157,9 +179,7 @@
   const onStorage = (e: StorageEvent) => {
     if (e.key !== null && !e.key.startsWith(PREFIX)) return;
     if (screen !== "gallery") return;
-    const next = loadShelf();
-    pictures = next.pictures;
-    unreadable = next.unreadable;
+    reload();
   };
   onMount(() => {
     install = installControl((v) => (installVisible = v), () => (sheet = "ios"));
@@ -190,7 +210,9 @@
           selected: b?.selected ?? null,
           lastTap: b?.lastTap ?? null,
           view: b && { scale: b.scale, fitScale: b.fitScale, maxScale: b.maxScale },
-          pictures: pictures.map((p) => ({ id: p.id, kind: p.kind, art: p.art, spots: p.puzzle.regions.length, filled: filledCount(p.filled) })),
+          pictures: entries.map((e) => ({ id: e.id, kind: e.kind, art: e.art, spots: e.spots, filled: e.painted })),
+          /** what the last frame drew: outline segments and numbers */
+          drawn: b ? { ...b.drawn } : null,
         };
       },
       /** every spot still to paint, with its number (from 0) */
@@ -225,12 +247,12 @@
   <Done picture={current} {fresh} onBack={toGallery} onAgain={() => (sheet = "again")} />
 {:else}
   <Gallery
-    {pictures}
-    {stamp}
+    {entries}
     {unreadable}
     {blocked}
-    onMake={() => { sound.play("tap"); screen = "maker"; }}
-    onOpen={(p) => { sound.play("tap"); open(p); }}
+    {notice}
+    onMake={() => { sound.play("tap"); notice = ""; screen = "maker"; }}
+    onOpen={(e) => { sound.play("tap"); openEntry(e); }}
     onArt={(a) => { sound.play("tap"); pendingArt = a; sheet = "style"; }}
     onDelete={(p) => { pendingDelete = p; sheet = "delete"; }}
     onHowto={() => (sheet = "howto")}
@@ -285,7 +307,7 @@
       {#each ["squares", "shapes"] as const as s (s)}
         {@const had = startedOf(art, s)}
         <button id={`pick-${s}`} onclick={() => openArt(art, s)}>
-          <Thumb puzzle={had?.puzzle ?? makeBuiltin(art, s)} filled={had?.filled ?? null} faded={!had || !filledCount(had.filled)} {stamp} />
+          <Thumb thumb={had && had.painted ? had.thumb : fadedThumb(art, s)} />
           <b>{s === "squares" ? "Squares" : "Shapes"}</b>
           <span>{progress(had)}</span>
         </button>

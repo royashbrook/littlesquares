@@ -27,6 +27,8 @@ export default defineConfig({
     port: Number(process.env.PORT || 4398),
     strictPort: true,
   },
+  // the preview worker is its own module file next to the app: same origin, so worker-src 'self'
+  worker: { format: "es" },
   build: {
     target: "es2022",
     license: { fileName: "licenses.md" },

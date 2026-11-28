@@ -1,13 +1,12 @@
 // picture pixels. the puzzle is drawn once at its own size, one canvas pixel per puzzle pixel, and
 // only the pixels of a spot that changes are written again. the screen scales that small picture up.
-import { lightness } from "../engine/color.ts";
+import { paleOf, type Thumb } from "../engine/thumb.ts";
 import type { Puzzle, RGB } from "../engine/types.ts";
 
 /** where an unpainted spot of the chosen color glows, so a small one can be found */
 export const GLOW: RGB = [128, 146, 255];
 
-/** a pale grey per color, lighter for light colors, so the picture shows faintly before it is painted */
-export const pales = (p: Puzzle) => p.palette.map((c) => Math.round(200 + (lightness(c) / 100) * 52));
+export const pales = (p: Puzzle) => p.palette.map(paleOf);
 
 export function pixelColor(p: Puzzle, filled: Uint8Array, selected: number, pale: number[], i: number): RGB {
   const c = p.labels[i];
@@ -30,20 +29,8 @@ export function paint(img: ImageData, p: Puzzle, filled: Uint8Array, selected: n
     }
 }
 
-/** the whole picture into a canvas at its own size: done means every spot in its color */
-export function drawPicture(canvas: HTMLCanvasElement, p: Puzzle, filled: Uint8Array | null) {
-  canvas.width = p.w;
-  canvas.height = p.h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const img = ctx.createImageData(p.w, p.h);
-  const all = filled ?? new Uint8Array(p.regions.length).fill(1);
-  paint(img, p, all, -1, pales(p));
-  ctx.putImageData(img, 0, 0);
-}
-
-/** our own art, faded, for a built-in nobody has started */
-export function drawFaded(canvas: HTMLCanvasElement, p: Puzzle) {
+/** a picture with every spot in its color, from the labels alone: the finished look */
+export function drawLabels(canvas: HTMLCanvasElement, p: { w: number; h: number; palette: RGB[]; labels: Uint8Array }) {
   canvas.width = p.w;
   canvas.height = p.h;
   const ctx = canvas.getContext("2d");
@@ -51,8 +38,17 @@ export function drawFaded(canvas: HTMLCanvasElement, p: Puzzle) {
   const img = ctx.createImageData(p.w, p.h);
   for (let i = 0; i < p.w * p.h; i++) {
     const c = p.palette[p.labels[i]], o = i * 4;
-    for (let k = 0; k < 3; k++) img.data[o + k] = Math.round(c[k] * 0.45 + 255 * 0.55);
-    img.data[o + 3] = 255;
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
   }
+  ctx.putImageData(img, 0, 0);
+}
+
+export function drawThumb(canvas: HTMLCanvasElement, t: Thumb) {
+  canvas.width = t.w;
+  canvas.height = t.h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const img = ctx.createImageData(t.w, t.h);
+  img.data.set(t.data);
   ctx.putImageData(img, 0, 0);
 }

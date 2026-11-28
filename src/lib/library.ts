@@ -1,39 +1,112 @@
 // where the pictures live on this device: one storage slot each, so one bad or oversized save never
-// touches the others. a slot that cannot be read is left exactly where it is and never written over.
+// touches the others. a slot that cannot be read is never written over: before a picture with the
+// same name is saved, the old slot is copied to a side slot, and if that copy cannot be made the
+// picture is not saved at all.
+//
+// the gallery holds an entry per picture (a few numbers and a small thumbnail), never the puzzle. a
+// picture's puzzle is only built when it is opened, so launch costs the same with one picture or many.
 import { ART_IDS } from "../content/pictures.ts";
-import { fromSave, toSave, type Picture } from "../engine/save.ts";
+import { filledCount, isDone } from "../engine/paint.ts";
+import { checkSave, fromSave, toSave, type Checked, type Kind, type Picture } from "../engine/save.ts";
+import { thumbnail, type Thumb } from "../engine/thumb.ts";
+import type { Style } from "../engine/types.ts";
 import { keysWith, removeSlot, tryReadSlot, writeSlot } from "./storage.ts";
 
 export const PREFIX = "paintpatch:pic:";
+export const KEPT = "paintpatch:kept:";
 export const SETTINGS = "paintpatch:settings";
+const MAX_KEPT = 20;
+
+export interface Entry {
+  id: string;
+  kind: Kind;
+  art: string | null;
+  style: Style;
+  spots: number;
+  painted: number;
+  done: boolean;
+  updated: number;
+  thumb: Thumb;
+}
 
 export interface Shelf {
-  pictures: Picture[];
-  /** slots this version cannot read. they stay as they are */
+  entries: Entry[];
+  /** slots this version cannot read, and old ones set aside. none of them is ever written over */
   unreadable: number;
   /** the store would not even answer */
   blocked: boolean;
 }
 
-export function loadShelf(): Shelf {
-  const keys = keysWith(PREFIX);
-  if (!keys) return { pictures: [], unreadable: 0, blocked: true };
-  const pictures: Picture[] = [];
-  let unreadable = 0;
-  for (const key of keys) {
-    const raw = tryReadSlot(key);
-    const pic = raw ? fromSave(raw, ART_IDS) : null;
-    if (pic && key === PREFIX + pic.id) pictures.push(pic);
-    else unreadable++;
-  }
-  return { pictures, unreadable, blocked: false };
+export function entryOf(pic: Picture): Entry {
+  const p = pic.puzzle, painted = filledCount(pic.filled);
+  return {
+    id: pic.id, kind: pic.kind, art: pic.art, style: p.style, spots: p.regions.length, painted, done: isDone(p, pic.filled), updated: pic.updated,
+    thumb: thumbnail(p.w, p.h, p.palette, p.labels, (i) => pic.filled[p.regionOf[i]] === 1),
+  };
 }
 
-/** whether the picture is really on the device after this */
-export const keep = (pic: Picture) => writeSlot(PREFIX + pic.id, toSave(pic));
-export const forget = (id: string) => removeSlot(PREFIX + id);
+function entryOfChecked(c: Checked): Entry {
+  const painted = filledCount(c.filled), of = c.regionOf;
+  return {
+    id: c.id, kind: c.kind, art: c.art, style: c.style, spots: c.filled.length, painted, done: painted === c.filled.length, updated: c.updated,
+    thumb: thumbnail(c.w, c.h, c.palette, c.labels, of ? (i) => c.filled[of[i]] === 1 : (i) => c.filled[i] === 1),
+  };
+}
 
 export function newPhotoId() {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
   return `p-${Date.now().toString(36)}-${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
+
+export function createLibrary() {
+  /** slots that held something this version could not read */
+  const unreadable = new Set<string>();
+
+  /** copies an unreadable slot somewhere nothing writes, once; true only when the copy is really there */
+  function keepAside(id: string, raw: string): boolean {
+    for (let i = 0; i < MAX_KEPT; i++) {
+      const key = i === 0 ? KEPT + id : `${KEPT}${id}:${i}`;
+      const there = tryReadSlot(key);
+      if (there === undefined) return false;
+      if (there === raw) return true;
+      if (there === null) return writeSlot(key, raw);
+    }
+    return false;
+  }
+
+  return {
+    load(): Shelf {
+      const keys = keysWith(PREFIX);
+      if (!keys) return { entries: [], unreadable: 0, blocked: true };
+      const entries: Entry[] = [];
+      unreadable.clear();
+      for (const key of keys) {
+        const raw = tryReadSlot(key);
+        const c = raw ? checkSave(raw, ART_IDS) : null;
+        if (c && key === PREFIX + c.id) entries.push(entryOfChecked(c));
+        else unreadable.add(key);
+      }
+      return { entries, unreadable: unreadable.size + (keysWith(KEPT)?.length ?? 0), blocked: false };
+    },
+    /** the whole picture, built only now */
+    open(id: string): Picture | null {
+      const raw = tryReadSlot(PREFIX + id);
+      const pic = raw ? fromSave(raw, ART_IDS) : null;
+      return pic && pic.id === id ? pic : null;
+    },
+    /** whether the picture is really on the device after this */
+    keep(pic: Picture): boolean {
+      const key = PREFIX + pic.id;
+      if (unreadable.has(key)) {
+        const raw = tryReadSlot(key);
+        if (raw === undefined) return false;
+        if (raw !== null && !keepAside(pic.id, raw)) return false;
+        unreadable.delete(key);
+      }
+      return writeSlot(key, toSave(pic));
+    },
+    /** whether the picture is really gone after this */
+    forget: (id: string) => removeSlot(PREFIX + id),
+  };
+}
+export type Library = ReturnType<typeof createLibrary>;

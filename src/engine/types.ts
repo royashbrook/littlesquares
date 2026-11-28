@@ -21,6 +21,8 @@ export interface Region {
   labelPoint: [number, number];
   /** how far that pixel is from the edge, in pixels. a squares cell is 0.5 */
   radius: number;
+  /** the side of the biggest square that fits inside the spot, in pixels: how wide a finger target it is */
+  inner: number;
   /** bounding box, inclusive x0 y0, exclusive x1 y1 */
   box: [number, number, number, number];
 }

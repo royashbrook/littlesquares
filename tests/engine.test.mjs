@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeBuiltin } from "../src/content/builtin.ts";
 import { ARTS, SIDE, artColors, artGrid } from "../src/content/pictures.ts";
-import { findOne, isDone, nextColor, regionAt, remaining, tryFill } from "../src/engine/paint.ts";
+import { findOne, isDone, maxScaleFor, nextColor, regionAt, remaining, smallestWidth, TARGET, tryFill } from "../src/engine/paint.ts";
+import { narrowest } from "./narrow.js";
 import { gridFor, makePuzzle, MAX_COLORS } from "../src/engine/puzzle.ts";
 import { quantize } from "../src/engine/quantize.ts";
 import { buildRegions, depth } from "../src/engine/regions.ts";
@@ -74,13 +75,16 @@ test("shapes leave no spot under the minimum size, and every number is inside it
   }
 });
 
-test("no two spots side by side share a color in shapes", () => {
-  const p = makePuzzle(pic, { style: "shapes", colors: 12, detail: 0.7 });
-  for (let y = 0; y < p.h; y++)
-    for (let x = 0; x < p.w; x++) {
-      const i = y * p.w + x;
-      if (x + 1 < p.w && p.regionOf[i] !== p.regionOf[i + 1]) assert.notEqual(p.labels[i], p.labels[i + 1]);
-      if (y + 1 < p.h && p.regionOf[i] !== p.regionOf[i + p.w]) assert.notEqual(p.labels[i], p.labels[i + p.w]);
+test("full zoom makes the narrowest spot a comfortable finger target, at every detail", () => {
+  for (const style of ["squares", "shapes"])
+    for (const detail of [0, 0.25, 0.5, 0.75, 0.9, 1]) {
+      const p = makePuzzle(pic, { style, colors: 16, detail });
+      // the zoom the board allows when the picture fits the screen at a tiny scale, so only the
+      // spot-size term can carry it
+      const full = maxScaleFor(p, 0.01);
+      assert.equal(full, TARGET / smallestWidth(p));
+      const css = full * narrowest(p);
+      assert.ok(css >= 44, `${style} detail ${detail}: the narrowest spot is ${css.toFixed(1)} css px at full zoom`);
     }
 });
 
@@ -89,7 +93,8 @@ test("the top of the detail range is quick enough for a tablet", () => {
     const t = performance.now();
     const p = makePuzzle(pic, { style, colors: 16, detail: 1 });
     const ms = performance.now() - t;
-    assert.ok(ms < 4000, `${style} took ${Math.round(ms)}ms`);
+    // about 150ms here on a laptop; an ipad is a few times slower and the preview still has to keep up
+    assert.ok(ms < 1000, `${style} took ${Math.round(ms)}ms`);
     const low = makePuzzle(pic, { style, colors: 16, detail: 0 }).regions.length;
     if (style === "squares") assert.equal(p.regions.length, 200 * 200);
     // the same picture at the top of the range has many times the spots it has at the bottom
@@ -146,6 +151,22 @@ test("only the right number fills, a wrong one changes nothing", () => {
   assert.equal(tryFill(p, filled, -1, 0), "outside");
   assert.equal(regionAt(p, ...r.labelPoint), r.id);
   assert.equal(regionAt(p, -1, 0), -1);
+});
+
+test("find one visits every spot still to paint, smallest first, then round again", () => {
+  const p = makePuzzle(pic, { style: "shapes", colors: 8, detail: 0.6 });
+  const filled = new Uint8Array(p.regions.length);
+  const color = p.regions[0].color;
+  const all = p.regions.filter((r) => r.color === color).sort((a, b) => a.area - b.area || a.id - b.id).map((r) => r.id);
+  assert.ok(all.length >= 4, "enough spots of one color to see it go round");
+  const seen = [];
+  let at = -1;
+  for (let i = 0; i < all.length; i++) seen.push((at = findOne(p, filled, color, at)));
+  assert.deepEqual(seen, all);
+  assert.equal(findOne(p, filled, color, at), all[0], "and back to the start");
+  // a spot painted in the meantime is skipped, and the order carries on from where it was
+  filled[all[2]] = 1;
+  assert.equal(findOne(p, filled, color, all[1]), all[3]);
 });
 
 test("painting every spot finishes the picture, color by color", () => {

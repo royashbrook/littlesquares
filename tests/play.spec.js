@@ -1,5 +1,88 @@
 import { test, expect } from "./fixtures.js";
-import { choose, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo } from "./helpers.js";
+import { choose, fingers, makeFromPhoto, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo, touchDrag } from "./helpers.js";
+
+test("a pinch never paints, even when the second finger lands late on a drifting first", async ({ page }) => {
+  await page.goto("/");
+  await openArt(page, "house", "squares");
+  const spots = await todo(page);
+  // the first finger lands on a spot of the chosen color, in the middle of the grass
+  const grass = spots.filter((s) => s.y === 22).sort((p, q) => p.x - q.x);
+  const target = grass[Math.floor(grass.length / 2)];
+  await choose(page, target.color);
+  const a = await pointOf(page, target.id);
+  const b = { x: a.x + 90, y: a.y - 60 };
+  const spread = (p, q) => ({ x: p.x + (p.x - q.x) * 0.6, y: p.y + (p.y - q.y) * 0.6 });
+  // as an ipad sends it: the first finger drifts 12px over 60ms before the second one arrives
+  await fingers(page, a, b, spread(a, b), spread(b, a), { late: 60, drift: { x: 12, y: 0 } });
+  expect((await state(page)).picture.filled).toBe(0);
+  // and the cases that were already right stay right: both together, or late with no drift
+  await fingers(page, a, b, spread(a, b), spread(b, a));
+  await fingers(page, a, b, spread(a, b), spread(b, a), { late: 60 });
+  expect((await state(page)).picture.filled).toBe(0);
+  expect((await state(page)).view.scale).toBeGreaterThan((await state(page)).view.fitScale);
+});
+
+test("a finger dragged along paints, whether slow or quick", async ({ page }) => {
+  await page.goto("/");
+  await openArt(page, "house", "squares");
+  const spots = await todo(page);
+  const grass = spots.filter((s) => s.y === 22).sort((p, q) => p.x - q.x);
+  await choose(page, grass[0].color);
+  // slow: well past the wait that tells a drag from the start of a pinch
+  await touchDrag(page, await pointOf(page, grass[0].id), await pointOf(page, grass[9].id), 400);
+  expect((await state(page)).picture.filled).toBe(10);
+  // quick: lifted before that wait is over, so it paints where it went as it lifts
+  await touchDrag(page, await pointOf(page, grass[10].id), await pointOf(page, grass.at(-1).id), 0);
+  expect((await state(page)).picture.filled).toBe(grass.length);
+});
+
+test("find one on a color that is all done moves on to a color with spots left, and says so", async ({ page }) => {
+  await page.goto("/");
+  await openArt(page, "strawberry", "squares");
+  const spots = await todo(page);
+  const counts = new Map();
+  for (const s of spots) counts.set(s.color, (counts.get(s.color) ?? 0) + 1);
+  const [color] = [...counts].sort((a, b) => a[1] - b[1])[0];
+  await choose(page, color);
+  for (const s of spots.filter((x) => x.color === color)) await tapSpot(page, s.id);
+  // the player taps the finished color again, then find one
+  await choose(page, color);
+  expect((await state(page)).selected).toBe(color);
+  const before = (await state(page)).view.scale;
+  await page.locator("#find").click();
+  await expect(page.locator("#hint")).toContainText(`All the ${color + 1}s are done`);
+  const now = await state(page);
+  expect(now.selected).not.toBe(color);
+  await expect.poll(async () => (await state(page)).view.scale).toBeGreaterThan(before);
+});
+
+test("while a big picture is pinched, outlines wait, and come back when it stops", async ({ page }) => {
+  await page.goto("/");
+  await makeFromPhoto(page, { style: "shapes", detail: 100, more: 6 });
+  await page.locator("#fit").click();
+  await expect.poll(async () => (await state(page)).drawn.segments).toBeGreaterThan(5000);
+  // two fingers down and moving, not lifted: a frame drawn now is mid-gesture
+  const box = await page.locator(".stage").boundingBox();
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.evaluate(async (m) => {
+    const c = document.querySelector(".stage canvas");
+    const ev = (type, id, x) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", clientX: x, clientY: m.y, bubbles: true, cancelable: true, buttons: 1 }));
+    ev("pointerdown", 51, m.x - 30);
+    ev("pointerdown", 52, m.x + 30);
+    for (let k = 1; k <= 4; k++) {
+      ev("pointermove", 51, m.x - 30 - k);
+      ev("pointermove", 52, m.x + 30 + k);
+      await new Promise(requestAnimationFrame);
+    }
+    window.__during = window.__paintpatch.state().drawn;
+    ev("pointerup", 51, m.x - 34);
+    ev("pointerup", 52, m.x + 34);
+  }, mid);
+  const during = await page.evaluate(() => window.__during);
+  expect(during.busy).toBe(true);
+  expect(during.segments).toBe(0);
+  await expect.poll(async () => (await state(page)).drawn.segments).toBeGreaterThan(5000);
+});
 
 test("the gallery shows our pictures and the photo tile", async ({ page }) => {
   await page.goto("/");

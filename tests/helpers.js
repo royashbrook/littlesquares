@@ -81,21 +81,48 @@ export async function makeFromPhoto(page, { style = "shapes", detail = null, mor
   await expect(page.locator(".painter")).toBeVisible();
 }
 
-/** two fingers on the picture: they start from and end at the given points */
-export const fingers = (page, a0, b0, a1, b1, steps = 12) =>
-  page.evaluate(([a0, b0, a1, b1, steps]) => {
+/** two fingers on the picture: they start from and end at the given points. by default both land
+ * at once. `late` lands the second finger that many ms after the first, and `drift` moves the first
+ * finger that far meanwhile, the way a real hand starts a pinch on an ipad */
+export const fingers = (page, a0, b0, a1, b1, { steps = 12, late = 0, drift = null } = {}) =>
+  page.evaluate(async ([a0, b0, a1, b1, steps, late, drift]) => {
     const c = document.querySelector(".stage canvas");
     const ev = (type, id, p) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: id === 31, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
     const at = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ev("pointerdown", 31, a0);
+    let a = a0;
+    if (late) {
+      const target = drift ? { x: a0.x + drift.x, y: a0.y + drift.y } : a0;
+      for (let k = 1; k <= 4; k++) {
+        await wait(late / 4);
+        a = at(a0, target, k / 4);
+        ev("pointermove", 31, a);
+      }
+    }
     ev("pointerdown", 32, b0);
     for (let k = 1; k <= steps; k++) {
-      ev("pointermove", 31, at(a0, a1, k / steps));
+      ev("pointermove", 31, at(a, a1, k / steps));
       ev("pointermove", 32, at(b0, b1, k / steps));
     }
     ev("pointerup", 31, a1);
     ev("pointerup", 32, b1);
-  }, [a0, b0, a1, b1, steps]);
+  }, [a0, b0, a1, b1, steps, late, drift]);
+
+/** one finger dragged from one point to another over `ms` milliseconds */
+export const touchDrag = (page, from, to, ms, steps = 12) =>
+  page.evaluate(async ([from, to, ms, steps]) => {
+    const c = document.querySelector(".stage canvas");
+    const ev = (type, p) => c.dispatchEvent(new PointerEvent(type, { pointerId: 41, pointerType: "touch", isPrimary: true, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+    ev("pointerdown", from);
+    let p = from;
+    for (let k = 1; k <= steps; k++) {
+      if (ms) await new Promise((r) => setTimeout(r, ms / steps));
+      p = { x: from.x + ((to.x - from.x) * k) / steps, y: from.y + ((to.y - from.y) * k) / steps };
+      ev("pointermove", p);
+    }
+    ev("pointerup", p);
+  }, [from, to, ms, steps]);
 
 /** spreads two fingers apart around a point */
 export const pinchOut = (page, c, from = 20, to = 160) =>

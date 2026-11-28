@@ -69,7 +69,7 @@ export function buildRegions(style: Style, w: number, h: number, labels: Uint8Ar
     for (let p = 0; p < n; p++) {
       regionOf[p] = p;
       const x = p % w, y = (p - x) / w;
-      regions[p] = { id: p, color: labels[p], area: 1, labelPoint: [x, y], radius: 0.5, box: [x, y, x + 1, y + 1] };
+      regions[p] = { id: p, color: labels[p], area: 1, labelPoint: [x, y], radius: 0.5, inner: 1, box: [x, y, x + 1, y + 1] };
     }
     return { regionOf, regions };
   }
@@ -94,6 +94,16 @@ export function buildRegions(style: Style, w: number, h: number, labels: Uint8Ar
     const x = p % w;
     sx[r] += x; sy[r] += (p - x) / w; cnt[r]++;
   }
+  // the biggest square inside each spot: each pixel is the corner of a square one bigger than the
+  // smallest of the three squares above and to its left, when all of them are the same spot
+  const sq = new Uint16Array(n), inner = new Uint16Array(m);
+  for (let p = 0; p < n; p++) {
+    const r = comp.regionOf[p], x = p % w;
+    sq[p] = x > 0 && p >= w && comp.regionOf[p - 1] === r && comp.regionOf[p - w] === r && comp.regionOf[p - w - 1] === r
+      ? 1 + Math.min(sq[p - 1], sq[p - w], sq[p - w - 1])
+      : 1;
+    if (sq[p] > inner[r]) inner[r] = sq[p];
+  }
   const point = new Int32Array(m).fill(-1), pd = new Float64Array(m).fill(Infinity);
   for (let p = 0; p < n; p++) {
     const r = comp.regionOf[p];
@@ -106,7 +116,7 @@ export function buildRegions(style: Style, w: number, h: number, labels: Uint8Ar
   for (let r = 0; r < m; r++) {
     const p = point[r], x = p % w;
     const b = box[r];
-    regions[r] = { id: r, color: comp.color[r], area: comp.area[r], labelPoint: [x, (p - x) / w], radius: best[r] / 3, box: [b[0], b[1], b[2], b[3]] };
+    regions[r] = { id: r, color: comp.color[r], area: comp.area[r], labelPoint: [x, (p - x) / w], radius: best[r] / 3, inner: inner[r], box: [b[0], b[1], b[2], b[3]] };
   }
   return { regionOf: comp.regionOf, regions };
 }
