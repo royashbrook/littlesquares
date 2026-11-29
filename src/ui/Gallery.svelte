@@ -1,5 +1,7 @@
 <script lang="ts">
   import { builtinId, fadedThumb } from "../content/builtin.ts";
+  import { PACK, packSaveId, type PackPicture } from "../content/pack.ts";
+  import { thumbOf } from "../content/packFiles.ts";
   import { ARTS, type Art } from "../content/pictures.ts";
   import type { Entry } from "../lib/library.ts";
   import Thumb from "./Thumb.svelte";
@@ -12,6 +14,7 @@
     onMake,
     onOpen,
     onArt,
+    onPack,
     onDelete,
     onHowto,
     onAbout,
@@ -23,6 +26,7 @@
     onMake: () => void;
     onOpen: (e: Entry) => void;
     onArt: (a: Art) => void;
+    onPack: (p: PackPicture) => void;
     onDelete: (e: Entry) => void;
     onHowto: () => void;
     onAbout: () => void;
@@ -33,6 +37,7 @@
   const startedFor = (art: Art) =>
     entries.filter((e) => e.kind === "builtin" && e.art === art.id && e.painted > 0).sort((a, b) => b.updated - a.updated)[0] ?? null;
   const pct = (e: Entry) => Math.floor((e.painted / e.spots) * 100);
+  const packEntry = (p: PackPicture) => entries.find((e) => e.id === packSaveId(p.id)) ?? null;
   const doneArt = (art: Art) => entries.some((e) => (e.id === builtinId(art.id, "squares") || e.id === builtinId(art.id, "shapes")) && e.done);
 </script>
 
@@ -77,6 +82,21 @@
             <Thumb thumb={started?.thumb ?? fadedThumb(art, "squares")} />
             <span class="tilename">{art.name}
               {#if doneArt(art)}<span class="badge done">done</span>{:else if started}<span class="badge">{pct(started)}%</span>{/if}
+            </span>
+          </button>
+        </div>
+      {/each}
+    </div>
+    <h2>Famous pictures</h2>
+    <div class="tiles" id="famous">
+      {#each PACK as p (p.id)}
+        {@const e = packEntry(p)}
+        <div class="tile" data-pack={p.id}>
+          <button class="open" aria-label={p.name} onclick={() => onPack(p)}>
+            {#if e && e.painted}<Thumb thumb={e.thumb} />
+            {:else}<img class="art" src={thumbOf(p.id)} alt="" width="160" height="160" loading="lazy" decoding="async" />{/if}
+            <span class="tilename">{p.name}
+              {#if e?.done}<span class="badge done">done</span>{:else if e}<span class="badge">{pct(e)}%</span>{/if}
             </span>
           </button>
         </div>

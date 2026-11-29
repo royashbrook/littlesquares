@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 
 // The about sheet links these; a release whose notices are missing is not live.
-export const NOTICES = ["/licenses.md"];
+export const NOTICES = ["/licenses.md", "/credits.md"];
 
 // One look at the origin. Returns every way it differs from the expected release.
 export async function inspectLive(origin, expected, fetchImpl = fetch) {

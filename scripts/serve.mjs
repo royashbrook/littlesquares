@@ -13,7 +13,7 @@ for (const line of readFileSync(resolve(root, '_headers'), 'utf8').split('\n')) 
   if (inBlock && at > 0) site[line.slice(0, at).trim()] = line.slice(at + 1).trim();
 }
 if (!site['Content-Security-Policy']) throw new Error('dist/_headers: no site-wide Content-Security-Policy');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.md': 'text/markdown; charset=utf-8' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.md': 'text/markdown; charset=utf-8' };
 http.createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);

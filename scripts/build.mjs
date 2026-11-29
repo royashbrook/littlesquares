@@ -1,5 +1,5 @@
 import { build } from "vite";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { releaseIdentity } from "./version.mjs";
 const identity = releaseIdentity(
@@ -23,6 +23,7 @@ for (const file of [
   ...(await files("src")),
   ...(await files("public")),
   "index.html",
+  "CREDITS.md",
   "package-lock.json",
   "vite.config.ts",
   "scripts/build.mjs",
@@ -34,6 +35,8 @@ process.env.LITTLESQUARES_BUILD = id;
 process.env.LITTLESQUARES_VERSION = identity.version;
 process.env.LITTLESQUARES_SOURCE = identity.source;
 await build();
+// the picture credits travel with the pictures, online and offline
+await copyFile("CREDITS.md", "dist/credits.md");
 await writeFile(
   "dist/version.json",
   JSON.stringify({ ...identity, build: id }),
