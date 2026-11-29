@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { LICENSES, PACK, PACK_IDS, creditsText, packSaveId } from "../src/content/pack.ts";
+import { LICENSES, NASA_TERMS, PACK, PACK_IDS, creditsText, packSaveId } from "../src/content/pack.ts";
 import { ART_IDS } from "../src/content/pictures.ts";
 import { makePuzzle } from "../src/engine/puzzle.ts";
 import { ID, checkSave, fromSave, toSave } from "../src/engine/save.ts";
@@ -36,7 +36,11 @@ test("every picture is credited in full, under an allowed license, from a page t
     assert.equal(url.protocol, "https:", p.id);
     assert.ok(HOSTS.has(url.hostname), `${p.id}: ${url.hostname}`);
     assert.ok(p.name.length <= 22, `${p.id}: "${p.name}" is long for a tile`);
+    // nasa's picture pages do not state terms; its media guidelines do, and every nasa picture names them
+    if (p.from === "NASA") assert.equal(p.terms, NASA_TERMS, p.id);
+    else assert.equal(p.terms, undefined, `${p.id}: its source page states its terms`);
   }
+  assert.equal(new URL(NASA_TERMS).hostname, "www.nasa.gov");
 });
 
 test("CREDITS.md is the list, word for word", () => {

@@ -20,10 +20,15 @@ export interface PackPicture {
   date: string;
   /** the collection the copy came from */
   from: string;
-  /** the page that shows the work and its terms */
+  /** the page that shows the work, and its terms unless `terms` names another page */
   source: string;
+  /** where the terms are stated, when the source page does not say them itself (nasa: its media guidelines) */
+  terms?: string;
   license: License;
 }
+
+/** nasa states the terms for its pictures once, in its media usage guidelines, not on each picture page */
+export const NASA_TERMS = "https://www.nasa.gov/nasa-brand-center/images-and-media/";
 
 export const PACK: PackPicture[] = [
   // paintings and prints
@@ -44,10 +49,10 @@ export const PACK: PackPicture[] = [
   { id: "plate-of-apples", name: "A plate of apples", title: "The Plate of Apples", creator: "Paul Cézanne", date: "c. 1877", from: "Art Institute of Chicago", source: "https://www.artic.edu/artworks/65811", license: "CC0 1.0" },
   { id: "young-hare", name: "A little hare", title: "Young Hare", creator: "Albrecht Dürer", date: "1502", from: "Wikimedia Commons", source: "https://commons.wikimedia.org/wiki/File:Albrecht_D%C3%BCrer_-_Hare,_1502_-_Google_Art_Project.jpg", license: "Public domain" },
   // photos
-  { id: "blue-marble", name: "Our Earth", title: "The Blue Marble, Earth seen from Apollo 17", creator: "NASA", date: "1972-12-07", from: "NASA", source: "https://images.nasa.gov/details/as17-148-22727", license: "Public domain" },
-  { id: "earthrise", name: "Earth from the Moon", title: "Earthrise, seen from Apollo 8", creator: "NASA", date: "1968-12-24", from: "NASA", source: "https://images.nasa.gov/details/as08-14-2383", license: "Public domain" },
-  { id: "full-moon", name: "The full Moon", title: "A full Moon seen from Apollo 11", creator: "NASA", date: "1969-07-21", from: "NASA", source: "https://images.nasa.gov/details/as11-44-6667", license: "Public domain" },
-  { id: "saturn", name: "Saturn and its rings", title: "The Greatest Saturn Portrait ...Yet", creator: "NASA/JPL/Space Science Institute", date: "2005-02-24", from: "NASA", source: "https://images.nasa.gov/details/PIA06193", license: "Public domain" },
+  { id: "blue-marble", name: "Our Earth", title: "The Blue Marble, Earth seen from Apollo 17", creator: "NASA", date: "1972-12-07", from: "NASA", source: "https://images.nasa.gov/details/as17-148-22727", license: "Public domain", terms: NASA_TERMS },
+  { id: "earthrise", name: "Earth from the Moon", title: "Earthrise, seen from Apollo 8", creator: "NASA", date: "1968-12-24", from: "NASA", source: "https://images.nasa.gov/details/as08-14-2383", license: "Public domain", terms: NASA_TERMS },
+  { id: "full-moon", name: "The full Moon", title: "A full Moon seen from Apollo 11", creator: "NASA", date: "1969-07-21", from: "NASA", source: "https://images.nasa.gov/details/as11-44-6667", license: "Public domain", terms: NASA_TERMS },
+  { id: "saturn", name: "Saturn and its rings", title: "The Greatest Saturn Portrait ...Yet", creator: "NASA/JPL/Space Science Institute", date: "2005-02-24", from: "NASA", source: "https://images.nasa.gov/details/PIA06193", license: "Public domain", terms: NASA_TERMS },
   { id: "puffin", name: "A puffin", title: "Atlantic puffin", creator: "U.S. Fish and Wildlife Service", date: "2009", from: "Wikimedia Commons", source: "https://commons.wikimedia.org/wiki/File:Atlantic_puffin_(4188077944).jpg", license: "Public domain" },
   { id: "sea-turtle", name: "A sea turtle", title: "Green Sea Turtle", creator: "NOAA National Marine Sanctuaries", date: "2013", from: "Wikimedia Commons", source: "https://commons.wikimedia.org/wiki/File:Green_Sea_Turtle_(37640310591).jpg", license: "Public domain" },
   { id: "monarch", name: "A monarch butterfly", title: "Monarch butterfly on butterfly milkweed", creator: "U.S. Fish and Wildlife Service", date: "2023", from: "Wikimedia Commons", source: "https://commons.wikimedia.org/wiki/File:Monarch_butterfly_on_butterfly_milkweed_(53069280718).jpg", license: "Public domain" },
@@ -66,14 +71,15 @@ export const creditLine = (p: PackPicture) => `${p.title}, ${p.creator}, ${p.dat
 /** the CREDITS.md file, word for word */
 export function creditsText(): string {
   const rows = PACK.map((p) =>
-    [`## ${p.name}`, "", `- title: ${p.title}`, `- by: ${p.creator}`, `- date: ${p.date}`, `- from: ${p.from}`, `- source: ${p.source}`, `- license: ${p.license}`, `- files: src/content/pack/${p.id}.webp, src/content/pack/${p.id}-thumb.webp`].join("\n"),
+    [`## ${p.name}`, "", `- title: ${p.title}`, `- by: ${p.creator}`, `- date: ${p.date}`, `- from: ${p.from}`, `- source: ${p.source}`, `- license: ${p.license}`, ...(p.terms ? [`- terms: ${p.terms}`] : []), `- files: src/content/pack/${p.id}.webp, src/content/pack/${p.id}-thumb.webp`].join("\n"),
   );
   return [
     "# picture credits",
     "",
     "the famous pictures in Little Squares are public domain works, or works their owners dedicated to the",
     "public domain (CC0 1.0). each copy here was made smaller for the game from the file on the source page,",
-    "and the source page states its terms. our own pictures (src/content/pictures.ts) are drawn for this game.",
+    "and the source page states its terms, or for NASA its media usage guidelines do (the terms line). our own",
+    "pictures (src/content/pictures.ts) are drawn for this game.",
     "this file is written from src/content/pack.ts by `npm run credits`.",
     "",
     ...rows.flatMap((r) => [r, ""]),

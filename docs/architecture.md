@@ -84,10 +84,18 @@ not links, so nothing in the game leads a child off to another site.
   its own origin only).
 - **loading:** a tile's picture loads lazily as the gallery scrolls to it. the full picture is asked for
   only when that picture is opened, from this origin.
-- **offline:** the whole pack is precached with the rest of the build (it is about 1.5 MB), so an
+- **offline:** the whole pack is precached with the rest of the build (it is about 1.1 MB), so an
   installed game opens and paints a famous picture with no network. the worker downloads it in the
-  background after the first visit, so first paint does not wait for it, and because the names are
-  hashed and immutable an update fetches only pictures that changed.
+  background after the first visit, so first paint does not wait for it. each update installs a fresh
+  cache and asks for every file again; the host marks `/assets/` immutable, so the browser's own cache
+  usually answers the unchanged pictures without the network, but that is the browser's choice. after
+  an eviction an update pulls the whole pack again.
+- **terms:** the museums and commons state each picture's terms on its source page. nasa's picture
+  pages do not; nasa states them once in its media usage guidelines, which each nasa entry names as
+  its `terms` page.
+- **not in the verifier:** `npm run verify` runs in node, which cannot decode webp, so it does not walk
+  the 24 pictures. they go through the same engine as photos, which the verifier does cover, and the
+  browser tests make and paint pack pictures.
 - **making one:** a famous picture goes through the same maker as a photo: the square to paint, style,
   detail (35 to start, the same as a photo) and colors, then the same engine. each famous picture
   keeps one puzzle, saved as `f-<id>`. a started one opens as it was left; "make it new" goes back to

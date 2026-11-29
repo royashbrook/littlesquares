@@ -2,7 +2,8 @@
 
 the famous pictures in Little Squares are public domain works, or works their owners dedicated to the
 public domain (CC0 1.0). each copy here was made smaller for the game from the file on the source page,
-and the source page states its terms. our own pictures (src/content/pictures.ts) are drawn for this game.
+and the source page states its terms, or for NASA its media usage guidelines do (the terms line). our own
+pictures (src/content/pictures.ts) are drawn for this game.
 this file is written from src/content/pack.ts by `npm run credits`.
 
 ## The big wave
@@ -173,6 +174,7 @@ this file is written from src/content/pack.ts by `npm run credits`.
 - from: NASA
 - source: https://images.nasa.gov/details/as17-148-22727
 - license: Public domain
+- terms: https://www.nasa.gov/nasa-brand-center/images-and-media/
 - files: src/content/pack/blue-marble.webp, src/content/pack/blue-marble-thumb.webp
 
 ## Earth from the Moon
@@ -183,6 +185,7 @@ this file is written from src/content/pack.ts by `npm run credits`.
 - from: NASA
 - source: https://images.nasa.gov/details/as08-14-2383
 - license: Public domain
+- terms: https://www.nasa.gov/nasa-brand-center/images-and-media/
 - files: src/content/pack/earthrise.webp, src/content/pack/earthrise-thumb.webp
 
 ## The full Moon
@@ -193,6 +196,7 @@ this file is written from src/content/pack.ts by `npm run credits`.
 - from: NASA
 - source: https://images.nasa.gov/details/as11-44-6667
 - license: Public domain
+- terms: https://www.nasa.gov/nasa-brand-center/images-and-media/
 - files: src/content/pack/full-moon.webp, src/content/pack/full-moon-thumb.webp
 
 ## Saturn and its rings
@@ -203,6 +207,7 @@ this file is written from src/content/pack.ts by `npm run credits`.
 - from: NASA
 - source: https://images.nasa.gov/details/PIA06193
 - license: Public domain
+- terms: https://www.nasa.gov/nasa-brand-center/images-and-media/
 - files: src/content/pack/saturn.webp, src/content/pack/saturn-thumb.webp
 
 ## A puffin

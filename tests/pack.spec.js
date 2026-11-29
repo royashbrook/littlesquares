@@ -43,9 +43,12 @@ test("the famous pictures are a group of their own, beside ours and the player's
   const imgs = page.locator("#famous img.art");
   await expect(imgs).toHaveCount(PACK.length);
   expect(await imgs.evaluateAll((els) => els.every((e) => e.loading === "lazy"))).toBe(true);
-  const last = imgs.last();
-  await last.scrollIntoViewIfNeeded();
-  await expect.poll(() => last.evaluate((e) => e.complete && e.naturalWidth)).toBe(160);
+  // and every one of them really shows its picture once it is in view: none is blank or refused
+  for (const p of PACK) {
+    const img = page.locator(`[data-pack="${p.id}"] img.art`);
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((e) => e.complete && e.naturalWidth), { message: p.id }).toBe(160);
+  }
   // and a made photo is still its own group, above
   await page.locator("#make").click();
   await page.locator("#photo").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: (await import("./raster.js")).png(photo(300, 300, 2)) });
@@ -136,6 +139,7 @@ test("every famous picture is credited in the about sheet, and a finished one sa
     await expect(row).toContainText(q.title);
     await expect(row).toContainText(q.creator);
     await expect(row).toContainText(decodeURI(q.source));
+    if (q.terms) await expect(row).toContainText(q.terms);
   }
   // the source pages are named, never linked: nothing here leads a child off to another site
   await expect(page.locator(".credits a")).toHaveCount(0);

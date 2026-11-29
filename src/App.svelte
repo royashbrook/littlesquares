@@ -389,7 +389,7 @@
     <p>The famous pictures are old paintings, prints and photos that are free for everyone to use: they are in the public domain, or their owners gave them to it. Each copy came from the page named below it.</p>
     <ul class="credits">
       {#each PACK as p (p.id)}
-        <li data-pack={p.id}><b>{p.name}</b> {creditLine(p)} <span class="src">{decodeURI(p.source)}</span></li>
+        <li data-pack={p.id}><b>{p.name}</b> {creditLine(p)} <span class="src">{decodeURI(p.source)}</span>{#if p.terms}<span class="src">terms: {p.terms}</span>{/if}</li>
       {/each}
     </ul>
     <button id="close" class="primary" onclick={() => (sheet = "about")}>Back</button>
