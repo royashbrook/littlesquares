@@ -15,6 +15,7 @@
     "test:browser": "playwright test",
     "verify": "node --experimental-strip-types scripts/verify.mjs",
     "icons": "node scripts/icons.mjs",
+    "credits": "node --experimental-strip-types scripts/credits.mjs",
     "gate": "bash scripts/gate.sh"
   },
   "devDependencies": {

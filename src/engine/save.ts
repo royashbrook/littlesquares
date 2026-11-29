@@ -10,12 +10,13 @@ export const SAVE_VERSION = 1;
 export const MAX_SAVE_CHARS = 600_000;
 const MAX_PIXELS = 320 * 320 + 1;
 
-export type Kind = "photo" | "builtin";
+/** a photo of the player's own, one of our pictures, or a famous picture from the pack */
+export type Kind = "photo" | "builtin" | "pack";
 
 export interface Picture {
   id: string;
   kind: Kind;
-  /** which built-in picture, for a built-in */
+  /** which built-in or pack picture; null for a photo */
   art: string | null;
   puzzle: Puzzle;
   /** one byte per spot, 1 once painted */
@@ -120,25 +121,27 @@ export interface Checked {
 }
 
 /** a picture, or null for anything that is not one. never throws */
-export function fromSave(raw: unknown, arts?: ReadonlySet<string>): Picture | null {
-  const c = checkSave(raw, arts);
+export function fromSave(raw: unknown, arts?: ReadonlySet<string>, pack?: ReadonlySet<string>): Picture | null {
+  const c = checkSave(raw, arts, pack);
   if (!c) return null;
   const puzzle = fromLabels(c.style, c.w, c.h, c.palette, c.labels);
   if (puzzle.regions.length !== c.filled.length) return null;
   return { id: c.id, kind: c.kind, art: c.art, puzzle, filled: c.filled, created: c.created, updated: c.updated };
 }
 
-/** every check fromSave makes, without keeping more than the labels and one bit per spot */
-export function checkSave(raw: unknown, arts?: ReadonlySet<string>): Checked | null {
+/** every check fromSave makes, without keeping more than the labels and one bit per spot. a built-in
+ * must be one of `arts` and a pack picture one of `pack`, when those are given */
+export function checkSave(raw: unknown, arts?: ReadonlySet<string>, pack?: ReadonlySet<string>): Checked | null {
   try {
     if (typeof raw !== "string" || raw.length > MAX_SAVE_CHARS) return null;
     const s = JSON.parse(raw);
     if (!s || typeof s !== "object" || Array.isArray(s)) return null;
     if (s.v !== SAVE_VERSION) return null;
     if (typeof s.id !== "string" || !ID.test(s.id)) return null;
-    if (s.kind !== "photo" && s.kind !== "builtin") return null;
+    if (s.kind !== "photo" && s.kind !== "builtin" && s.kind !== "pack") return null;
     if (s.kind === "photo" && s.art !== null) return null;
     if (s.kind === "builtin" && (typeof s.art !== "string" || !ID.test(s.art) || (arts && !arts.has(s.art)))) return null;
+    if (s.kind === "pack" && (typeof s.art !== "string" || !ID.test(s.art) || (pack && !pack.has(s.art)))) return null;
     if (s.style !== "squares" && s.style !== "shapes") return null;
     const style: Style = s.style;
     if (!isSide(s.w) || !isSide(s.h) || s.w * s.h > MAX_PIXELS) return null;

@@ -5,6 +5,7 @@
 //
 // the gallery holds an entry per picture (a few numbers and a small thumbnail), never the puzzle. a
 // picture's puzzle is only built when it is opened, so launch costs the same with one picture or many.
+import { PACK_IDS } from "../content/pack.ts";
 import { ART_IDS } from "../content/pictures.ts";
 import { filledCount, isDone } from "../engine/paint.ts";
 import { checkSave, fromSave, toSave, type Checked, type Kind, type Picture } from "../engine/save.ts";
@@ -84,7 +85,7 @@ export function createLibrary() {
       unreadable.clear();
       for (const key of keys) {
         const raw = tryReadSlot(key);
-        const c = raw ? checkSave(raw, ART_IDS) : null;
+        const c = raw ? checkSave(raw, ART_IDS, PACK_IDS) : null;
         if (c && key === PREFIX + c.id) entries.push(entryOfChecked(c));
         else unreadable.add(key);
       }
@@ -93,7 +94,7 @@ export function createLibrary() {
     /** the whole picture, built only now */
     open(id: string): Picture | null {
       const raw = tryReadSlot(PREFIX + id);
-      const pic = raw ? fromSave(raw, ART_IDS) : null;
+      const pic = raw ? fromSave(raw, ART_IDS, PACK_IDS) : null;
       return pic && pic.id === id ? pic : null;
     },
     /** whether the picture is really on the device after this. whatever is in the slot and was not
@@ -103,7 +104,7 @@ export function createLibrary() {
       const key = PREFIX + pic.id;
       const raw = tryReadSlot(key);
       if (raw === undefined) return false;
-      if (raw !== null && raw !== written.get(key) && (unreadable.has(key) || !checkSave(raw, ART_IDS))) {
+      if (raw !== null && raw !== written.get(key) && (unreadable.has(key) || !checkSave(raw, ART_IDS, PACK_IDS))) {
         if (!keepAside(pic.id, raw)) return false;
       }
       unreadable.delete(key);
