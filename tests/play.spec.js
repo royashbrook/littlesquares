@@ -24,16 +24,32 @@ test("a pinch never paints, even when the second finger lands late on a drifting
     return s.picture.filled;
   };
   // as an ipad sends it: the first finger drifts 12px over 60ms before the second one arrives. the
-  // times are the board's own clock, so this is exact on any machine
+  // helper sets the page's clock for each event, so this is exact on any machine
   expect(await pinch({ late: 60, drift: { x: 12, y: 0 } })).toBe(0);
   // right up to the edge of the wait
   expect(await pinch({ late: HOLD - 10, drift: { x: 12, y: 0 } })).toBe(0);
   // and the cases that were already right stay right: both together, or late with no drift
   expect(await pinch({})).toBe(0);
   expect(await pinch({ late: 60 })).toBe(0);
+  // the clock the test stood in for is the page's real one again
+  expect(await page.evaluate(() => Object.hasOwn(performance, "now"))).toBe(false);
 });
 
-test("the wait before a touch drag paints is the board's clock, and it is not endless", async ({ page }) => {
+test("the game ships no clock that a page script could swap", async ({ page }) => {
+  await page.goto("/");
+  await openArt(page, "house", "squares");
+  const board = await page.evaluate(() => {
+    const b = window.__littlesquaresBoard;
+    const names = new Set();
+    for (let o = b; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) for (const k of Object.getOwnPropertyNames(o)) names.add(k);
+    return [...names];
+  });
+  // the board times touches with performance.now and nothing it carries can stand in for it
+  expect(board.filter((k) => /^now$|clock/i.test(k))).toEqual([]);
+  expect(board).toContain("drawn");
+});
+
+test("a touch drag paints once the wait is over, not before, and the wait is not endless", async ({ page }) => {
   await page.goto("/");
   await openArt(page, "house", "squares");
   const grass = (await todo(page)).filter((s) => s.y === 22).sort((p, q) => p.x - q.x);

@@ -70,8 +70,9 @@ a tap paints the spot under it. a drag that starts on a spot of the chosen color
 path; a drag from anywhere else moves the picture; two fingers zoom and move. on an ipad the second
 finger of a pinch lands up to ~60ms after the first, so a touch drag starts painting only after it
 has moved past 8px and lasted 150ms; a second finger before that makes a pinch that paints nothing,
-and a stroke lifted before then paints the path it took. the hold is timed on the board's own touch
-clock, which the tests drive directly, so the pinch tests land fingers at exact times on any machine.
+and a stroke lifted before then paints the path it took. the hold is timed with `performance.now()`;
+the pinch tests stand in for that clock only while they send their events, so they land fingers at
+exact times on any machine, and the game itself carries no clock anything else could swap.
 
 ## saves
 
@@ -88,7 +89,8 @@ made, the new painting is not saved and the screen says so. a built-in that was 
 cannot be read when opened is not started fresh under its name. writes report whether they stuck; a
 full or blocked store shows a plain note and painting carries on. a built-in is only saved once
 something is painted. a delete always asks the store to let the picture go (an older save may be
-there even when the latest one failed), and one that does not stick leaves the picture and says so.
+there even when the latest one failed), and one that does not stick leaves the picture, with any
+painting that could not be saved, and says so.
 
 ## proof
 

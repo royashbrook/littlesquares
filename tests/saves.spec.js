@@ -103,6 +103,35 @@ test("a picture deleted after its saves started failing is gone after a reload t
   await expect(page.locator("#mine")).toHaveCount(0);
 });
 
+test("when its saves and its delete both fail, the painting done since is still there", async ({ page }) => {
+  const puzzle = makePuzzle(photo(400, 400, 8), { style: "squares", colors: 8, detail: 0.2 });
+  const id = "p-cannot-go";
+  await seed(page, [[PREFIX + id, toSave({ id, kind: "photo", art: null, puzzle, filled: new Uint8Array(puzzle.regions.length), created: 1, updated: 1 })]]);
+  // the store will neither take this picture nor let it go
+  await page.addInitScript((prefix) => {
+    const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k.startsWith(prefix)) throw new DOMException("full", "QuotaExceededError");
+      return set.call(this, k, v);
+    };
+    Storage.prototype.removeItem = function (k) {
+      if (k.startsWith(prefix)) throw new DOMException("blocked", "SecurityError");
+      return remove.call(this, k);
+    };
+  }, PREFIX);
+  await page.goto("/");
+  await page.locator("#mine .open").click();
+  await paintSpots(page, 3);
+  await page.locator("#back").click();
+  await page.locator("#mine .del").click();
+  await page.locator("#confirm-delete").click();
+  await expect(page.locator("#notice")).toContainText("could not be deleted");
+  await expect(page.locator("#mine .tile")).toHaveCount(1);
+  // the three spots painted since the last good save are still here
+  await page.locator("#mine .open").click();
+  expect((await state(page)).picture.filled).toBe(3);
+});
+
 test("text in a picture's slot that this tab did not write is set aside before a save, if it cannot be read", async ({ page }) => {
   const [key, good] = savedArt("owl", "squares", 4);
   await seed(page, [[key, good]]);

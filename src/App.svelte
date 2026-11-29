@@ -139,12 +139,13 @@
     const id = pendingDelete.id;
     pendingDelete = null;
     sheet = "";
-    // the copy held here goes either way. the stored one is always asked to go too, even for a
-    // picture whose last save failed: an older save of it may still be there, and only the store can
-    // say it is gone. a blocked store holds nothing this tab could have written
-    unsaved.delete(id);
+    // the stored copy is always asked to go, even for a picture whose last save failed: an older save
+    // of it may still be there, and only the store can say it is gone. a blocked store holds nothing
+    // this tab could have written. the copy held here only goes once the picture really has, so a
+    // delete that fails loses no painting
     const gone = blocked || lib.forget(id);
     if (gone) {
+      unsaved.delete(id);
       entries = entries.filter((e) => e.id !== id);
       notice = "";
     } else notice = "That picture could not be deleted right now. Try again in a moment.";

@@ -42,8 +42,6 @@ export class Board {
   lastTap: "none" | "filled" | "wrong" | "already" | "outside" = "none";
   /** what the last frame drew, for the tests */
   drawn = { segments: 0, numbers: 0, busy: false };
-  /** the clock that times a touch against HOLD. a test can swap it to land fingers at exact times */
-  now: () => number = () => performance.now();
   private cw = 0;
   private ch = 0;
   private dpr = 1;
@@ -254,7 +252,7 @@ export class Board {
     if (this.pointers.size === 1) {
       this.start = this.last = pt;
       this.path = [pt];
-      this.downAt = this.now();
+      this.downAt = performance.now();
       this.touch = e.pointerType === "touch";
       const id = this.spotAt(pt);
       this.tapAt = id;
@@ -286,7 +284,7 @@ export class Board {
     if (this.mode === "ready") {
       this.path.push(pt);
       const far = Math.hypot(pt.x - this.start.x, pt.y - this.start.y) > SLOP;
-      const held = !this.touch || this.now() - this.downAt >= HOLD;
+      const held = !this.touch || performance.now() - this.downAt >= HOLD;
       if (far && held) {
         // a real drag: everything it has crossed so far is painted now, the rest as it goes
         this.mode = "paint";
