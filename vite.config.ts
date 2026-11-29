@@ -7,18 +7,18 @@ export default defineConfig({
       name: "build-marker",
       transformIndexHtml: (html) =>
         html.replaceAll(
-          "%PAINTPATCH_BUILD%",
-          process.env.PAINTPATCH_BUILD || "development",
+          "%LITTLESQUARES_BUILD%",
+          process.env.LITTLESQUARES_BUILD || "development",
         ),
     },
   ],
   define: {
     __APP_VERSION__: JSON.stringify(
-      process.env.PAINTPATCH_VERSION || "development",
+      process.env.LITTLESQUARES_VERSION || "development",
     ),
-    __BUILD_ID__: JSON.stringify(process.env.PAINTPATCH_BUILD || "development"),
+    __BUILD_ID__: JSON.stringify(process.env.LITTLESQUARES_BUILD || "development"),
     __SOURCE_SHA__: JSON.stringify(
-      process.env.PAINTPATCH_SOURCE || "development",
+      process.env.LITTLESQUARES_SOURCE || "development",
     ),
   },
   server: { host: "127.0.0.1", port: 4398, strictPort: true },
@@ -27,6 +27,8 @@ export default defineConfig({
     port: Number(process.env.PORT || 4398),
     strictPort: true,
   },
+  // the preview worker is its own module file next to the app: same origin, so worker-src 'self'
+  worker: { format: "es" },
   build: {
     target: "es2022",
     license: { fileName: "licenses.md" },

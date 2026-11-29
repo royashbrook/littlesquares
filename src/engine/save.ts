@@ -3,6 +3,7 @@
 import { decode, encode } from "./base64.ts";
 import { fromHex, hex } from "./color.ts";
 import { MAX_COLORS, MAX_SIDE, fromLabels } from "./puzzle.ts";
+import { components } from "./regions.ts";
 import type { Puzzle, RGB, Style } from "./types.ts";
 
 export const SAVE_VERSION = 1;
@@ -101,8 +102,34 @@ export function toSave(pic: Picture): string {
 const isTime = (t: unknown): t is number => typeof t === "number" && Number.isInteger(t) && t >= 0 && t <= 8.64e15;
 const isSide = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_SIDE;
 
+/** a save checked all the way through, but with no spot list built: enough for a gallery tile */
+export interface Checked {
+  id: string;
+  kind: Kind;
+  art: string | null;
+  style: Style;
+  w: number;
+  h: number;
+  palette: RGB[];
+  labels: Uint8Array;
+  /** the spot of each pixel: null for squares, where a pixel is its own spot */
+  regionOf: Uint32Array | null;
+  filled: Uint8Array;
+  created: number;
+  updated: number;
+}
+
 /** a picture, or null for anything that is not one. never throws */
 export function fromSave(raw: unknown, arts?: ReadonlySet<string>): Picture | null {
+  const c = checkSave(raw, arts);
+  if (!c) return null;
+  const puzzle = fromLabels(c.style, c.w, c.h, c.palette, c.labels);
+  if (puzzle.regions.length !== c.filled.length) return null;
+  return { id: c.id, kind: c.kind, art: c.art, puzzle, filled: c.filled, created: c.created, updated: c.updated };
+}
+
+/** every check fromSave makes, without keeping more than the labels and one bit per spot */
+export function checkSave(raw: unknown, arts?: ReadonlySet<string>): Checked | null {
   try {
     if (typeof raw !== "string" || raw.length > MAX_SAVE_CHARS) return null;
     const s = JSON.parse(raw);
@@ -132,13 +159,18 @@ export function fromSave(raw: unknown, arts?: ReadonlySet<string>): Picture | nu
     for (const l of labels) seen[l] = 1;
     if (seen.some((x) => !x)) return null;
     if (!isTime(s.created) || !isTime(s.updated)) return null;
-    const puzzle = fromLabels(style, s.w, s.h, palette, labels);
-    if (s.n !== puzzle.regions.length) return null;
+    let count = s.w * s.h, regionOf: Uint32Array | null = null;
+    if (style === "shapes") {
+      const comp = components(s.w, s.h, labels);
+      count = comp.count;
+      regionOf = comp.regionOf;
+    }
+    if (s.n !== count) return null;
     const bits = decode(s.filled);
     if (!bits) return null;
-    const filled = unpackBits(bits, puzzle.regions.length);
+    const filled = unpackBits(bits, count);
     if (!filled) return null;
-    return { id: s.id, kind: s.kind, art: s.art, puzzle, filled, created: s.created, updated: s.updated };
+    return { id: s.id, kind: s.kind, art: s.art, style, w: s.w, h: s.h, palette, labels, regionOf, filled, created: s.created, updated: s.updated };
   } catch {
     return null;
   }

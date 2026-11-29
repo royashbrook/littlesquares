@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Picture } from "../engine/save.ts";
-  import { drawPicture } from "./draw.ts";
+  import { drawLabels } from "./draw.ts";
   // the finished picture, clean: no lines and no numbers, just the colors
   let { picture, fresh, onBack, onAgain }: { picture: Picture; fresh: boolean; onBack: () => void; onAgain: () => void } = $props();
   let canvas = $state<HTMLCanvasElement>();
   $effect(() => {
-    if (canvas) drawPicture(canvas, picture.puzzle, null);
+    if (canvas) drawLabels(canvas, picture.puzzle);
   });
   const hues = ["#ff8a6b", "#ffd45c", "#7cc7ea", "#8e5bd6", "#6cbf5a", "#ff8fc0"];
 </script>

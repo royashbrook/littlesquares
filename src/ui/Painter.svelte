@@ -31,18 +31,21 @@
   let count = $state(filledCount(filled));
   let selected = $state(Math.max(0, left.findIndex((n) => n > 0)));
   let wiggle = $state(false);
+  let hint = $state("");
   let canvas = $state<HTMLCanvasElement>();
   let stage = $state<HTMLDivElement>();
   let palette = $state<HTMLDivElement>();
   let board: Board | null = null;
   let lastFound = -1;
   let wiggleTimer: ReturnType<typeof setTimeout> | undefined;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let observer: ResizeObserver | undefined;
 
   const total = p.regions.length;
   const percent = $derived(Math.floor((count / total) * 100));
 
   function pick(c: number, quiet = false) {
+    if (!quiet) hint = "";
     selected = c;
     board?.select(c);
     lastFound = -1;
@@ -77,10 +80,21 @@
     });
   }
 
+  /** zooms to the next spot of the chosen color; when that color is all done, it moves on to the
+   * next color with spots left and says so, rather than doing nothing */
   function find() {
     sound.play("tap");
+    if (!board) return;
+    if (left[selected] === 0) {
+      const next = nextColor(p, filled, selected);
+      if (next === selected) return;
+      hint = `All the ${selected + 1}s are done. Here is a ${next + 1}.`;
+      if (hintTimer) clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => (hint = ""), 4000);
+      pick(next, true);
+    } else hint = "";
     const id = findOne(p, filled, selected, lastFound);
-    if (id < 0 || !board) return;
+    if (id < 0) return;
     lastFound = id;
     board.show(id);
   }
@@ -93,14 +107,15 @@
     observer = new ResizeObserver(() => board?.resize(host.clientWidth, host.clientHeight));
     observer.observe(host);
     board.resize(host.clientWidth, host.clientHeight);
-    (window as unknown as { __paintpatchBoard?: Board }).__paintpatchBoard = board;
+    (window as unknown as { __littlesquaresBoard?: Board }).__littlesquaresBoard = board;
   });
   onDestroy(() => {
     observer?.disconnect();
     board?.destroy();
     if (wiggleTimer) clearTimeout(wiggleTimer);
-    const w = window as unknown as { __paintpatchBoard?: Board };
-    if (w.__paintpatchBoard === board) delete w.__paintpatchBoard;
+    if (hintTimer) clearTimeout(hintTimer);
+    const w = window as unknown as { __littlesquaresBoard?: Board };
+    if (w.__littlesquaresBoard === board) delete w.__littlesquaresBoard;
   });
 </script>
 
@@ -119,7 +134,8 @@
   </div>
   <div class="stage" class:wiggle bind:this={stage}>
     <canvas bind:this={canvas} aria-label="the picture to paint"></canvas>
-    {#if !saved}<p class="note" role="status">Not saving right now. The device may be full: deleting an old picture makes room.</p>{/if}
+    {#if !saved}<p class="note" role="status">Not saving right now. The device may be full: deleting an old picture makes room.</p>
+    {:else if hint}<p class="note" id="hint" role="status">{hint}</p>{/if}
   </div>
   <div class="palette" bind:this={palette} role="toolbar" aria-label="colors">
     {#each p.palette as c, i (i)}

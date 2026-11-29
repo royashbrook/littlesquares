@@ -33,7 +33,7 @@ export async function inspectLive(origin, expected, fetchImpl = fetch) {
   if (shell !== null && !shell.includes(marker))
     problems.push(`/: shell does not carry build ${expected.build}`);
   const worker = await text(get, "/sw.js", problems);
-  if (worker !== null && !worker.includes(`paintpatch-${expected.build}`))
+  if (worker !== null && !worker.includes(`littlesquares-${expected.build}`))
     problems.push(`/sw.js: worker does not carry build ${expected.build}`);
   for (const path of NOTICES)
     try {

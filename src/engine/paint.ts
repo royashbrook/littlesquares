@@ -1,8 +1,11 @@
 // painting rules. only the right number fills, a wrong tap changes nothing, and nothing ever counts
-// a mistake.
+// a mistake. the board on screen paints through tryFill, so these are the rules the player meets.
 import type { Puzzle } from "./types.ts";
 
 export type FillResult = "filled" | "wrong" | "already" | "outside";
+
+/** css pixels across the narrowest spot at full zoom: comfortably more than a 44px finger target */
+export const TARGET = 64;
 
 export const regionAt = (p: Puzzle, x: number, y: number) => {
   const px = Math.floor(x), py = Math.floor(y);
@@ -10,12 +13,20 @@ export const regionAt = (p: Puzzle, x: number, y: number) => {
   return p.regionOf[py * p.w + px];
 };
 
-export function tryFill(p: Puzzle, filled: Uint8Array, region: number, color: number): FillResult {
+/** what a tap on this spot with this color would do */
+export function check(p: Puzzle, filled: Uint8Array, region: number, color: number): FillResult {
   if (region < 0 || region >= p.regions.length) return "outside";
   if (filled[region]) return "already";
   if (p.regions[region].color !== color) return "wrong";
-  filled[region] = 1;
   return "filled";
+}
+
+export const canPaint = (p: Puzzle, filled: Uint8Array, region: number, color: number) => check(p, filled, region, color) === "filled";
+
+export function tryFill(p: Puzzle, filled: Uint8Array, region: number, color: number): FillResult {
+  const result = check(p, filled, region, color);
+  if (result === "filled") filled[region] = 1;
+  return result;
 }
 
 /** spots still to paint, per color */
@@ -28,15 +39,17 @@ export function remaining(p: Puzzle, filled: Uint8Array): number[] {
 export const filledCount = (filled: Uint8Array) => filled.reduce((n, f) => n + f, 0);
 export const isDone = (p: Puzzle, filled: Uint8Array) => filledCount(filled) === p.regions.length;
 
-/** a spot of this color still to paint, the smallest first because that is the one a child cannot find */
-export function findOne(p: Puzzle, filled: Uint8Array, color: number, skip = -1): number {
-  let best = -1;
+/** a spot of this color still to paint. the smallest comes first, because that is the one a child
+ * cannot find; asked again with the last answer, it moves on to the next smallest, and round */
+export function findOne(p: Puzzle, filled: Uint8Array, color: number, after = -1): number {
+  const before = (a: number, b: number) => p.regions[a].area < p.regions[b].area || (p.regions[a].area === p.regions[b].area && a < b);
+  let first = -1, next = -1;
   for (const r of p.regions) {
-    if (filled[r.id] || r.color !== color || r.id === skip) continue;
-    if (best < 0 || r.area < p.regions[best].area) best = r.id;
+    if (filled[r.id] || r.color !== color) continue;
+    if (first < 0 || before(r.id, first)) first = r.id;
+    if (after >= 0 && after < p.regions.length && before(after, r.id) && (next < 0 || before(r.id, next))) next = r.id;
   }
-  if (best < 0 && skip >= 0 && !filled[skip] && p.regions[skip]?.color === color) best = skip;
-  return best;
+  return next >= 0 ? next : first;
 }
 
 /** the next color with spots left, after this one, wrapping round */
@@ -49,9 +62,12 @@ export function nextColor(p: Puzzle, filled: Uint8Array, from: number): number {
   return from;
 }
 
-/** the narrowest spot's width in pixels: how far the view must zoom for every spot to be tappable */
+/** the narrowest spot, as the side of the biggest square that fits in it */
 export function smallestWidth(p: Puzzle): number {
-  let r = Infinity;
-  for (const g of p.regions) r = Math.min(r, g.radius);
-  return Math.max(1, 2 * r);
+  let w = Infinity;
+  for (const g of p.regions) w = Math.min(w, g.inner);
+  return Number.isFinite(w) ? Math.max(1, w) : 1;
 }
+
+/** full zoom, in css pixels per puzzle pixel: the narrowest spot reaches TARGET across */
+export const maxScaleFor = (p: Puzzle, fit: number) => Math.max(fit * 2, TARGET / smallestWidth(p));

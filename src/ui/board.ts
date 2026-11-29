@@ -2,9 +2,11 @@
 // the outlines and numbers drawn only for what is on screen. a fill writes just that spot's pixels.
 // touch: tap or drag from a spot of the chosen color to paint; drag from anywhere else to move;
 // two fingers to zoom and move. a mouse wheel zooms too.
-import { regionAt, smallestWidth } from "../engine/paint.ts";
+import { canPaint, check, maxScaleFor, regionAt, TARGET, tryFill } from "../engine/paint.ts";
 import type { Puzzle } from "../engine/types.ts";
 import { paint, pales } from "./draw.ts";
+
+export { TARGET };
 
 export interface BoardHooks {
   /** a spot was painted (it is already marked in filled) */
@@ -15,11 +17,17 @@ export interface BoardHooks {
   moved(): void;
 }
 
-/** css pixels across the narrowest spot at full zoom: comfortably more than a 44px finger target */
-export const TARGET = 64;
 const SLOP = 8;
+/** on an ipad the second finger of a pinch lands up to ~60ms after the first, often after the first
+ * has drifted a little. a touch drag only starts painting once it has lasted this long, so a pinch
+ * that starts on a paintable spot never paints it */
+export const HOLD = 150;
 /** a number is drawn once its spot is this many css pixels from middle to edge */
 const READABLE = 8;
+/** while the view moves, outlines and numbers are left out when more than this many puzzle pixels
+ * are on screen, and drawn again as soon as it stops */
+const BUSY_PIXELS = 25_000;
+const SETTLE = 140;
 
 type Pt = { x: number; y: number };
 type View = { scale: number; ox: number; oy: number };
@@ -32,6 +40,8 @@ export class Board {
   maxScale = 1;
   selected: number;
   lastTap: "none" | "filled" | "wrong" | "already" | "outside" = "none";
+  /** what the last frame drew, for the tests */
+  drawn = { segments: 0, numbers: 0, busy: false };
   private cw = 0;
   private ch = 0;
   private dpr = 1;
@@ -40,11 +50,18 @@ export class Board {
   private img: ImageData;
   private pale: number[];
   private widest: number;
-  private narrowest: number;
   private pointers = new Map<number, Pt>();
-  private mode: "none" | "paint" | "maybe" | "pan" | "pinch" = "none";
+  // "ready" is a finger down on a spot it may paint. it paints nothing yet: on lift it paints the
+  // spot (a tap) or the path it took (a quick stroke); once it has moved past SLOP and, for a touch,
+  // lasted HOLD, it becomes a drag that paints as it goes. a second finger before that is a pinch
+  private mode: "none" | "ready" | "paint" | "maybe" | "pan" | "pinch" = "none";
   private start: Pt = { x: 0, y: 0 };
   private last: Pt = { x: 0, y: 0 };
+  private path: Pt[] = [];
+  private downAt = 0;
+  private touch = false;
+  private movedAt = 0;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private tapAt = -1;
   private pinch0 = { d: 1, mx: 0, my: 0, scale: 1, ox: 0, oy: 0 };
   private frame = 0;
@@ -65,7 +82,6 @@ export class Board {
     paint(this.img, p, filled, selected, this.pale);
     this.bctx.putImageData(this.img, 0, 0);
     this.widest = p.regions.reduce((m, r) => Math.max(m, r.radius), 0);
-    this.narrowest = smallestWidth(p);
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, passive = false) =>
       canvas.addEventListener(type, fn as EventListener, { signal: this.abort.signal, passive });
     on("pointerdown", (e) => this.down(e));
@@ -80,6 +96,7 @@ export class Board {
 
   destroy() {
     this.abort.abort();
+    if (this.settleTimer) clearTimeout(this.settleTimer);
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
@@ -95,7 +112,7 @@ export class Board {
     this.canvas.width = Math.round(cw * this.dpr);
     this.canvas.height = Math.round(ch * this.dpr);
     this.fitScale = Math.min(cw / this.p.w, ch / this.p.h) * 0.96;
-    this.maxScale = Math.max(this.fitScale * 2, TARGET / this.narrowest);
+    this.maxScale = maxScaleFor(this.p, this.fitScale);
     this.scale = this.clampScale(this.fitScale * zoom);
     if (center) {
       this.ox = cw / 2 - center.x * this.scale;
@@ -181,6 +198,7 @@ export class Board {
     this.changed();
   }
   private changed() {
+    this.movedAt = performance.now();
     this.schedule();
     this.hooks.moved();
   }
@@ -194,13 +212,30 @@ export class Board {
     const q = this.toPuzzle(pt);
     return regionAt(this.p, q.x, q.y);
   }
-  private paintable = (id: number) => id >= 0 && !this.filled[id] && this.p.regions[id].color === this.selected;
+  private paintable = (id: number) => canPaint(this.p, this.filled, id, this.selected);
 
+  /** paints a spot by the engine's own rule, and only that rule */
   private fill(id: number) {
-    this.filled[id] = 1;
+    if (tryFill(this.p, this.filled, id, this.selected) !== "filled") return;
     this.lastTap = "filled";
     this.refresh(id);
     this.hooks.filled(id);
+  }
+
+  /** paints every spot along a line, in steps small enough that a quick stroke never jumps one */
+  private stroke(from: Pt, to: Pt) {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(2, this.scale / 2)));
+    for (let i = 0; i <= steps; i++) {
+      const id = this.spotAt({ x: from.x + (dx * i) / steps, y: from.y + (dy * i) / steps });
+      if (this.paintable(id)) this.fill(id);
+    }
+  }
+  private strokePath() {
+    if (this.path.length === 1) this.fill(this.tapAt);
+    for (let i = 1; i < this.path.length; i++) this.stroke(this.path[i - 1], this.path[i]);
+    this.last = this.path[this.path.length - 1];
+    this.path = [];
   }
 
   private down(e: PointerEvent) {
@@ -216,15 +251,14 @@ export class Board {
     this.anim = null;
     if (this.pointers.size === 1) {
       this.start = this.last = pt;
+      this.path = [pt];
+      this.downAt = performance.now();
+      this.touch = e.pointerType === "touch";
       const id = this.spotAt(pt);
-      if (this.paintable(id)) {
-        this.mode = "paint";
-        this.fill(id);
-      } else {
-        this.mode = "maybe";
-        this.tapAt = id;
-      }
+      this.tapAt = id;
+      this.mode = this.paintable(id) ? "ready" : "maybe";
     } else if (this.pointers.size === 2) {
+      this.path = [];
       const [a, b] = [...this.pointers.values()];
       this.mode = "pinch";
       this.pinch0 = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, scale: this.scale, ox: this.ox, oy: this.oy };
@@ -247,14 +281,19 @@ export class Board {
       this.changed();
       return;
     }
-    if (this.mode === "paint") {
-      // walk the line in small steps so a quick drag never jumps over a spot
-      const dx = pt.x - this.last.x, dy = pt.y - this.last.y;
-      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(2, this.scale / 2)));
-      for (let i = 1; i <= steps; i++) {
-        const id = this.spotAt({ x: this.last.x + (dx * i) / steps, y: this.last.y + (dy * i) / steps });
-        if (this.paintable(id)) this.fill(id);
+    if (this.mode === "ready") {
+      this.path.push(pt);
+      const far = Math.hypot(pt.x - this.start.x, pt.y - this.start.y) > SLOP;
+      const held = !this.touch || performance.now() - this.downAt >= HOLD;
+      if (far && held) {
+        // a real drag: everything it has crossed so far is painted now, the rest as it goes
+        this.mode = "paint";
+        this.strokePath();
       }
+      return;
+    }
+    if (this.mode === "paint") {
+      this.stroke(this.last, pt);
       this.last = pt;
       return;
     }
@@ -274,6 +313,8 @@ export class Board {
   private up(e: PointerEvent, cancelled = false) {
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.delete(e.pointerId);
+    // a tap, or a stroke too quick to have become a drag: paint where it went
+    if (this.mode === "ready" && this.pointers.size === 0 && !cancelled) this.strokePath();
     if (this.mode === "maybe" && this.pointers.size === 0 && !cancelled) this.tap(this.tapAt);
     if (this.mode === "pinch" && this.pointers.size === 1) {
       // the finger left behind moves the picture, it never paints by surprise
@@ -284,12 +325,10 @@ export class Board {
   }
 
   private tap(id: number) {
-    if (id < 0) this.lastTap = "outside";
-    else if (this.filled[id]) this.lastTap = "already";
-    else if (this.p.regions[id].color !== this.selected) {
-      this.lastTap = "wrong";
-      this.hooks.wrong(id);
-    }
+    const result = check(this.p, this.filled, id, this.selected);
+    if (result === "filled") return this.fill(id);
+    this.lastTap = result;
+    if (result === "wrong") this.hooks.wrong(id);
   }
 
   private wheel(e: WheelEvent) {
@@ -329,12 +368,23 @@ export class Board {
     const x0 = Math.max(0, Math.floor(-ox / scale)), x1 = Math.min(p.w, Math.ceil((this.cw - ox) / scale));
     const y0 = Math.max(0, Math.floor(-oy / scale)), y1 = Math.min(p.h, Math.ceil((this.ch - oy) / scale));
 
+    // while the view is moving over a big stretch of picture, the outlines and numbers wait: tens of
+    // thousands of line pieces a frame would make a pinch stutter. they come back once it is still
+    const moving = !!this.anim || now - this.movedAt < SETTLE;
+    const busy = moving && (x1 - x0) * (y1 - y0) > BUSY_PIXELS;
+    this.drawn = { segments: 0, numbers: 0, busy };
+    if (busy) {
+      if (this.settleTimer) clearTimeout(this.settleTimer);
+      this.settleTimer = setTimeout(() => this.schedule(), SETTLE);
+    }
+
     // outlines between spots, but only once they are far enough apart to read, and never between two
     // painted spots, so the finished parts look clean
-    if (scale >= (p.style === "squares" ? 7 : 3)) {
+    if (!busy && scale >= (p.style === "squares" ? 7 : 1.8)) {
       const { regionOf, w } = p;
       ctx.beginPath();
       const line = (ax: number, ay: number, bx: number, by: number) => {
+        this.drawn.segments++;
         ctx.moveTo(ox + ax * scale, oy + ay * scale);
         ctx.lineTo(ox + bx * scale, oy + by * scale);
       };
@@ -368,7 +418,7 @@ export class Board {
 
     // numbers, only where they can be read
     const need = READABLE / scale;
-    if (this.widest >= need) {
+    if (!busy && this.widest >= need) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       let font = 0;
@@ -381,6 +431,7 @@ export class Board {
           font = size;
           ctx.font = `700 ${size}px ui-rounded, "SF Pro Rounded", "Avenir Next", system-ui, sans-serif`;
         }
+        this.drawn.numbers++;
         ctx.fillStyle = r.color === this.selected ? "#1b2370" : "#5b556e";
         ctx.fillText(String(r.color + 1), ox + (lx + 0.5) * scale, oy + (ly + 0.5) * scale);
       }

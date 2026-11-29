@@ -237,7 +237,7 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 .stage.wiggle { animation: wiggle 0.32s ease; }
 .stage .note { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0 auto; text-align: center; pointer-events: none; }
-.palette { display: flex; gap: 8px; overflow-x: auto; padding: 8px 10px 10px; scrollbar-width: none; scroll-padding: 10px; }
+.palette { display: flex; gap: 10px; overflow-x: auto; padding: 12px 14px 12px; scrollbar-width: none; scroll-padding: 14px; }
 .swatch {
   position: relative;
   flex: 0 0 auto;

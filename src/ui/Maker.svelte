@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { makePuzzle } from "../engine/puzzle.ts";
+  import { fromLabels, makePuzzle } from "../engine/puzzle.ts";
   import type { Puzzle, Raster, Style } from "../engine/types.ts";
   import type { Sound } from "../lib/sound.ts";
-  import { drawPicture } from "./draw.ts";
+  import { drawLabels } from "./draw.ts";
   import { clampCrop, cropRaster, drop, readPhoto, startCrop, type Crop } from "./photo.ts";
+  import type { PreviewJob, PreviewResult } from "./preview.worker.ts";
 
   let { sound, onMade, onCancel }: { sound: Sound; onMade: (p: Puzzle) => void; onCancel: () => void } = $props();
 
@@ -17,8 +18,14 @@
   let detail = $state(35);
   let colors = $state(10);
   let style = $state<Style>("shapes");
-  let puzzle = $state.raw<Puzzle | null>(null);
+  let preview = $state.raw<Omit<PreviewResult, "seq"> | null>(null);
   let working = $state(false);
+  let worker: Worker | null = null;
+  let noWorker = false;
+  let seq = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  /** the biggest preview takes well under a second on a tablet; five is a worker that is not coming back */
+  const WORKER_WAIT = 5000;
   let cropCanvas = $state<HTMLCanvasElement>();
   let cropBox = $state<HTMLDivElement>();
   let previewCanvas = $state<HTMLCanvasElement>();
@@ -36,8 +43,10 @@
     problem = "";
     reading = true;
     try {
+      // the new photo is read on the side: if it cannot be opened, the one already here stays
+      const next = await readPhoto(file);
       drop(photo);
-      photo = await readPhoto(file);
+      photo = next;
       crop = startCrop(photo);
       closer = 1;
       has = true;
@@ -106,18 +115,61 @@
     working = true;
     timer = setTimeout(build, ms);
   }
+  /** the engine runs in a worker, so the screen stays smooth while a big preview is made */
+  function engine(): Worker | null {
+    if (worker || noWorker) return worker;
+    try {
+      worker = new Worker(new URL("./preview.worker.ts", import.meta.url), { type: "module" });
+      worker.onmessage = (e: MessageEvent<PreviewResult>) => {
+        // only the answer to the newest question counts, and only once no newer change is waiting
+        if (e.data.seq !== seq || timer) return;
+        clearTimeout(waiting);
+        const { seq: _, ...rest } = e.data;
+        preview = rest;
+        working = false;
+      };
+      worker.onerror = () => {
+        // no worker here after all: the same engine runs on the page instead
+        worker?.terminate();
+        worker = null;
+        noWorker = true;
+        build();
+      };
+    } catch {
+      noWorker = true;
+    }
+    return worker;
+  }
   function build() {
+    timer = undefined;
     if (!photo) return;
     const key = `${Math.round(crop.x)},${Math.round(crop.y)},${Math.round(crop.size)}`;
     if (!raster || key !== rasterFor) {
       raster = cropRaster(photo, crop);
       rasterFor = key;
     }
-    puzzle = makePuzzle(raster, { style, colors, detail: detail / 100 });
+    const job: PreviewJob = { seq: ++seq, raster: { width: raster.width, height: raster.height, data: raster.data.slice() }, style, colors, detail: detail / 100 };
+    const w = engine();
+    if (w) {
+      w.postMessage(job, [job.raster.data.buffer]);
+      // a worker that never answers must not leave the screen stuck: after a generous wait the
+      // page makes the preview itself, and keeps doing so
+      clearTimeout(waiting);
+      waiting = setTimeout(() => {
+        if (job.seq !== seq || timer || !working) return;
+        worker?.terminate();
+        worker = null;
+        noWorker = true;
+        build();
+      }, WORKER_WAIT);
+      return;
+    }
+    const p = makePuzzle(job.raster, job);
+    preview = { style: p.style, w: p.w, h: p.h, palette: p.palette, labels: p.labels, spots: p.regions.length };
     working = false;
   }
   $effect(() => {
-    if (previewCanvas && puzzle) drawPicture(previewCanvas, puzzle, null);
+    if (previewCanvas && preview) drawLabels(previewCanvas, preview);
   });
 
   function setStyle(s: Style) {
@@ -131,15 +183,19 @@
     later();
   }
   function make() {
-    if (!puzzle || working) return;
+    if (!preview || working) return;
     sound.play("tap");
-    const made = puzzle;
+    const made: Puzzle = fromLabels(preview.style, preview.w, preview.h, preview.palette, preview.labels);
     forget();
     onMade(made);
   }
   /** nothing of the photo is kept once this screen is done with it */
   function forget() {
     if (timer) clearTimeout(timer);
+    clearTimeout(waiting);
+    worker?.terminate();
+    worker = null;
+    seq++;
     drop(photo);
     drop(cropCanvas);
     photo = null;
@@ -181,7 +237,7 @@
       <section class="panel">
         <h2>Your puzzle</h2>
         <canvas class="preview" bind:this={previewCanvas} aria-label="how it will look when it is all painted"></canvas>
-        <p class="count" id="spots" role="status">{working || !puzzle ? "Getting it ready..." : `${puzzle.regions.length} spots, ${puzzle.palette.length} colors`}</p>
+        <p class="count" id="spots" role="status">{working || !preview ? "Getting it ready..." : `${preview.spots} spots, ${preview.palette.length} colors`}</p>
         <div class="row">
           <span class="label">Style</span>
           <span class="seg">
@@ -204,7 +260,7 @@
             <button id="more" class="secondary" aria-label="more colors" disabled={colors >= 16} onclick={() => setColors(colors + 1)}>+</button>
           </span>
         </div>
-        <button id="make" class="primary" disabled={!puzzle || working} onclick={make}>Make it!</button>
+        <button id="make-it" class="primary" disabled={!preview || working} onclick={make}>Make it!</button>
       </section>
     {/if}
   </div>
