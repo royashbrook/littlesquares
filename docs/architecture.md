@@ -4,9 +4,10 @@
 (`wrangler.jsonc` declares the custom domain; the deploy workflow follows the checks on main, the
 same shape as the other house games).
 
-**what it is:** color by number on our own drawn pictures, or on a puzzle made from the player's own
-photo. safe by construction: there are no outside pictures (no feed, no downloads, no sharing, no
-accounts), and the photo never leaves the device. it is decoded, shrunk, turned into a puzzle in the
+**what it is:** color by number on our own drawn pictures, on famous pictures that come with the game,
+or on a puzzle made from the player's own photo. safe by construction: nothing is fetched from outside
+(no feed, no downloads, no sharing, no accounts), the famous pictures are a fixed set picked by hand
+and bundled with the build, and the photo never leaves the device. it is decoded, shrunk, turned into a puzzle in the
 page and dropped; only the numbered puzzle is saved. at the top of the detail range that puzzle is a
 200 by 200, 16 color copy of the cropped photo, kept on the device.
 
@@ -33,6 +34,7 @@ line pieces a frame.
 |---|---|---|
 | engine | `src/engine/` | no dom, deterministic for a given raster. resample, quantize, spots, paint rules, save, thumbnails |
 | our pictures | `src/content/pictures.ts` | twelve 24x24 pixel-art originals, authored here as strings |
+| famous pictures | `src/content/pack.ts`, `src/content/pack/` | the pack: public domain and cc0 paintings, prints and photos, one credits entry per picture, see below |
 | photo reading | `src/ui/photo.ts` | createImageBitmap with `imageOrientation: "from-image"`, shrunk to 1024 at once, cropped to a 400 square |
 | preview | `src/ui/preview.worker.ts` | the engine in a module worker (same origin, `worker-src 'self'`), so sliders never freeze the page; falls back to the page if a worker cannot start, or has not answered a job within 5 seconds |
 | painting surface | `src/ui/board.ts` | view, gestures, drawing. paints only through the engine's `tryFill` |
@@ -64,6 +66,41 @@ line pieces a frame.
 - **built-ins** keep their own pixel grid: squares are the 24x24 art itself, shapes come from the art
   at six times the size, with the art's own colors.
 
+## famous pictures
+
+a fixed pack of paintings, prints and photos, each one public domain or cc0 on the page it came from,
+and each one picked to be plainly fine for a young child (no nudity, violence, war, religious scenes,
+scary pictures, hunting or dead animals, and no people who could be recognized). `src/content/pack.ts`
+holds one credits entry per picture: a short name for the tile, the title, who made it, the date, the
+collection, the source page and the license, which must be `CC0 1.0` or `Public domain`.
+[`CREDITS.md`](../CREDITS.md) is written from that list (`npm run credits`), is served as
+`/credits.md`, and the about sheet has a picture credits page. the source pages are named there as text,
+not links, so nothing in the game leads a child off to another site.
+
+- **files:** `src/content/pack/<id>.webp` (at most 768 px on the long side, enough for the top of the
+  detail range: the maker crops a square and the engine works at 320 px at most) and
+  `<id>-thumb.webp` (a 160 px square for the tile). the build gives them hashed names under
+  `/assets/`, which the host serves as immutable, and never inlines them (the page shows images from
+  its own origin only).
+- **loading:** a tile's picture loads lazily as the gallery scrolls to it. the full picture is asked for
+  only when that picture is opened, from this origin.
+- **offline:** the whole pack is precached with the rest of the build (it is about 1.1 MB), so an
+  installed game opens and paints a famous picture with no network. the worker downloads it in the
+  background after the first visit, so first paint does not wait for it. each update installs a fresh
+  cache and asks for every file again; the host marks `/assets/` immutable, so the browser's own cache
+  usually answers the unchanged pictures without the network, but that is the browser's choice. after
+  an eviction an update pulls the whole pack again.
+- **terms:** the museums and commons state each picture's terms on its source page. nasa's picture
+  pages do not; nasa states them once in its media usage guidelines, which each nasa entry names as
+  its `terms` page.
+- **not in the verifier:** `npm run verify` runs in node, which cannot decode webp, so it does not walk
+  the 24 pictures. they go through the same engine as photos, which the verifier does cover, and the
+  browser tests make and paint pack pictures.
+- **making one:** a famous picture goes through the same maker as a photo: the square to paint, style,
+  detail (35 to start, the same as a photo) and colors, then the same engine. each famous picture
+  keeps one puzzle, saved as `f-<id>`. a started one opens as it was left; "make it new" goes back to
+  the maker and replaces it once the new puzzle is made.
+
 ## touch
 
 a tap paints the spot under it. a drag that starts on a spot of the chosen color paints along its
@@ -76,8 +113,12 @@ exact times on any machine, and the game itself carries no clock anything else c
 
 ## saves
 
-one slot per picture, `littlesquares:pic:<id>`: the palette as hex, the labels as base64 runs, and one
-bit per spot. everything is checked on load and a bad save is refused whole. at launch the gallery
+one slot per picture, `littlesquares:pic:<id>` (`b-<art>-<style>` for ours, `f-<id>` for a famous
+picture, `p-...` for a photo): the palette as hex, the labels as base64 runs, and one
+bit per spot. everything is checked on load and a bad save is refused whole. a famous picture is saved as kind `pack`,
+which must name a picture in the pack; the save format and its version are otherwise unchanged, so every
+earlier save loads and writes back exactly as before (`tests/old-saves.json` holds saves made by
+0.1.7's code). a save naming a picture later taken out of the pack is kept, unread, like any other. at launch the gallery
 reads each save through that full check but keeps only an entry (a few numbers and a 96 px
 thumbnail); the spots are built from the labels only when a picture is opened, so launch costs a few
 kilobytes per picture however many there are.

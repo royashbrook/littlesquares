@@ -150,6 +150,7 @@ button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
   background: var(--surface-raised);
 }
 .open canvas, .open .art { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); image-rendering: pixelated; background: var(--surface-sunk); }
+.open img.art { height: auto; object-fit: cover; image-rendering: auto; }
 .tilename { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 22px; font-size: 0.95rem; }
 .badge { display: inline-flex; align-items: center; gap: 3px; padding: 0 8px; border-radius: var(--radius-round); background: var(--surface-sunk); font-size: 0.8rem; }
 .badge.done { background: var(--good); color: var(--surface-raised); }
@@ -325,6 +326,16 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .mark-dot { opacity: 0.45; }
 .mark-tail { display: inline-flex; align-items: center; gap: 0 0.3em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* a famous picture says what it is and where it came from, quietly */
+.credit { color: var(--ink-dim); font-size: 0.82rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+.done .credit { max-width: min(86vw, 520px); }
+.hint { color: var(--ink-dim); font-size: 0.9rem; text-align: center; }
+.packpick { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.packpick canvas, .packpick img { width: min(50vw, 200px); height: auto; aspect-ratio: 1; border-radius: var(--radius-sm); object-fit: cover; background: var(--surface-sunk); }
+.packpick canvas { image-rendering: pixelated; }
+.credits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 0.88rem; color: var(--ink-dim); }
+.credits b { color: var(--ink); }
+.credits .src { display: block; font: 12px var(--font-mono); overflow-wrap: anywhere; }
 .howto { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------------------------------------------------------------- motion */

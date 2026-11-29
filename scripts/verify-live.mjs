@@ -3,8 +3,9 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 
-// The about sheet links these; a release whose notices are missing is not live.
-export const NOTICES = ["/licenses.md"];
+// The served notices: the licences, linked from the about sheet, and the picture credits, which the app
+// shows in its own credits sheet and serves for anyone checking. A release missing one is not live.
+export const NOTICES = ["/licenses.md", "/credits.md"];
 
 // One look at the origin. Returns every way it differs from the expected release.
 export async function inspectLive(origin, expected, fetchImpl = fetch) {

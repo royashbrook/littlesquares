@@ -31,6 +31,8 @@ export default defineConfig({
   worker: { format: "es" },
   build: {
     target: "es2022",
+    // never inline a picture as a data url: the page only shows images from its own origin
+    assetsInlineLimit: 0,
     license: { fileName: "licenses.md" },
     rolldownOptions: {
       preserveEntrySignatures: "strict",

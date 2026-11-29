@@ -176,8 +176,13 @@ test("the photo itself is never stored, only the numbered puzzle", async ({ page
   expect(pics[0][1].length).toBeLessThan(640 * 480 / 4);
   expect(stored.cached.filter((u) => /^(blob|data):/.test(u))).toEqual([]);
   expect(stored.dbs).toEqual([]);
-  // and nothing on the page holds it as an image either
-  expect(await page.evaluate(() => [...document.querySelectorAll("img")].length)).toBe(0);
+  // and nothing on the page holds it as an image either: the only images are the famous pictures'
+  // tiles, each one of the game's own files from this origin
+  const imgs = await page.evaluate(() => [...document.querySelectorAll("img")].map((e) => ({ src: e.src, tile: !!e.closest("#famous [data-pack]") })));
+  for (const { src, tile } of imgs) {
+    expect(tile, src).toBe(true);
+    expect(src).toMatch(new RegExp(`^${new URL(page.url()).origin}/assets/[a-z0-9-]+-thumb-[\\w-]+\\.webp$`));
+  }
 });
 
 test("delete asks first, then the picture is gone", async ({ page }) => {

@@ -2,7 +2,7 @@
   import type { Picture } from "../engine/save.ts";
   import { drawLabels } from "./draw.ts";
   // the finished picture, clean: no lines and no numbers, just the colors
-  let { picture, fresh, onBack, onAgain }: { picture: Picture; fresh: boolean; onBack: () => void; onAgain: () => void } = $props();
+  let { picture, fresh, credit = "", onBack, onAgain }: { picture: Picture; fresh: boolean; credit?: string; onBack: () => void; onAgain: () => void } = $props();
   let canvas = $state<HTMLCanvasElement>();
   $effect(() => {
     if (canvas) drawLabels(canvas, picture.puzzle);
@@ -18,6 +18,7 @@
   {/if}
   <h1>{fresh ? "You did it!" : "All painted"}</h1>
   <canvas class="finished" bind:this={canvas} aria-label="your finished picture"></canvas>
+  {#if credit}<p class="credit" id="credit">{credit}</p>{/if}
   <div class="donebtns">
     <button id="done-back" class="primary" onclick={onBack}>More pictures</button>
     <button id="again" class="secondary" onclick={onAgain}>Paint it again</button>

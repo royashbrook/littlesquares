@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { builtinId, fadedThumb, makeBuiltin } from "./content/builtin.ts";
+  import { creditLine, PACK, packById, packSaveId, type PackPicture } from "./content/pack.ts";
+  import { imageOf, thumbOf } from "./content/packFiles.ts";
   import type { Art } from "./content/pictures.ts";
   import { filledCount, isDone } from "./engine/paint.ts";
   import type { Picture } from "./engine/save.ts";
@@ -34,9 +36,13 @@
   let fresh = $state(false);
   let saved = $state(!shelf.blocked);
   let notice = $state("");
-  let sheet = $state<"" | "about" | "howto" | "ios" | "delete" | "again" | "style">("");
+  let sheet = $state<"" | "about" | "howto" | "ios" | "delete" | "again" | "style" | "pack" | "credits">("");
   let pendingDelete = $state.raw<Entry | null>(null);
   let pendingArt = $state.raw<Art | null>(null);
+  let pendingPack = $state.raw<PackPicture | null>(null);
+  /** the famous picture the maker is making a puzzle of, or null for a photo */
+  let source = $state.raw<PackPicture | null>(null);
+  const makerSource = $derived(source && { name: source.name, credit: creditLine(source), url: imageOf(source.id) });
   let soundOn = $state(prefs.sound !== false);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
@@ -106,9 +112,37 @@
     // a built-in is only saved once something is painted on it
     open({ id, kind: "builtin", art: art.id, puzzle, filled: new Uint8Array(puzzle.regions.length), created: now, updated: now });
   }
+  /** a famous picture: one that was started opens as it was left, a new one goes to the maker */
+  function openPack(p: PackPicture) {
+    if (entries.some((e) => e.id === packSaveId(p.id))) {
+      pendingPack = p;
+      sheet = "pack";
+    } else makePack(p);
+  }
+  function makePack(p: PackPicture) {
+    sound.play("tap");
+    sheet = "";
+    notice = "";
+    source = p;
+    screen = "maker";
+  }
+  function keepPainting(p: PackPicture) {
+    sound.play("tap");
+    const id = packSaveId(p.id);
+    const pic = unsaved.get(id) ?? lib.open(id);
+    if (pic) return open(pic);
+    // it was there and now cannot be read: it is kept safe, and a new one is only made on purpose
+    sheet = "";
+    reload();
+    notice = "That picture could not be opened. It is kept safe.";
+  }
   function made(puzzle: Puzzle) {
-    const now = Date.now();
-    const pic: Picture = { id: newPhotoId(), kind: "photo", art: null, puzzle, filled: new Uint8Array(puzzle.regions.length), created: now, updated: now };
+    const now = Date.now(), from = source;
+    source = null;
+    // a famous picture keeps one puzzle, saved under its own name, the way our pictures do
+    const pic: Picture = from
+      ? { id: packSaveId(from.id), kind: "pack", art: from.id, puzzle, filled: new Uint8Array(puzzle.regions.length), created: now, updated: now }
+      : { id: newPhotoId(), kind: "photo", art: null, puzzle, filled: new Uint8Array(puzzle.regions.length), created: now, updated: now };
     store(pic);
     open(pic);
   }
@@ -118,6 +152,7 @@
     sheet = "";
     screen = "gallery";
     current = null;
+    source = null;
   }
   function finished() {
     flush();
@@ -156,6 +191,10 @@
     sound.set(on);
   }
   const startedOf = (art: Art, style: Style) => entries.find((e) => e.id === builtinId(art.id, style)) ?? null;
+  const packCredit = (pic: Picture) => {
+    const p = pic.kind === "pack" && pic.art ? packById(pic.art) : null;
+    return p ? creditLine(p) : "";
+  };
   const progress = (e: Entry | null) =>
     !e || !e.painted ? "not started" : e.done ? "done" : `${Math.floor((e.painted / e.spots) * 100)}% painted`;
 
@@ -210,6 +249,7 @@
           picture: current && {
             id: current.id,
             kind: current.kind,
+            art: current.art,
             style: current.puzzle.style,
             w: current.puzzle.w,
             h: current.puzzle.h,
@@ -249,22 +289,23 @@
 <span id="version">v{__APP_VERSION__}</span>
 
 {#if screen === "maker"}
-  <Maker {sound} onMade={made} onCancel={toGallery} />
+  <Maker {sound} source={makerSource} onMade={made} onCancel={toGallery} />
 {:else if screen === "paint" && current}
   {#key current.id}
     <Painter picture={current} {sound} {saved} reduced={calm.matches} onPainted={painted} onDone={finished} onBack={toGallery} />
   {/key}
 {:else if screen === "done" && current}
-  <Done picture={current} {fresh} onBack={toGallery} onAgain={() => (sheet = "again")} />
+  <Done picture={current} {fresh} credit={packCredit(current)} onBack={toGallery} onAgain={() => (sheet = "again")} />
 {:else}
   <Gallery
     {entries}
     {unreadable}
     {blocked}
     {notice}
-    onMake={() => { sound.play("tap"); notice = ""; screen = "maker"; }}
+    onMake={() => { sound.play("tap"); notice = ""; source = null; screen = "maker"; }}
     onOpen={(e) => { sound.play("tap"); openEntry(e); }}
     onArt={(a) => { sound.play("tap"); pendingArt = a; sheet = "style"; }}
+    onPack={openPack}
     onDelete={(p) => { pendingDelete = p; sheet = "delete"; }}
     onHowto={() => (sheet = "howto")}
     onAbout={() => (sheet = "about")}
@@ -276,10 +317,11 @@
 {#if sheet === "about"}
   <Sheet label="about" onClose={() => (sheet = "")}>
     <h2 class="sheet-title">Little Squares</h2>
-    <p>Color by number. Paint our own pictures, or make one from your own photo. The photo never leaves this device: only the numbered puzzle is kept.</p>
+    <p>Color by number. Paint our own pictures, famous paintings and photos that come with the game, or make one from your own photo. The photo never leaves this device: only the numbered puzzle is kept.</p>
     <div class="sheetbtns">
       <button id="sound" class="secondary" role="switch" aria-checked={soundOn} onclick={() => setSound(!soundOn)}>Sound: {soundOn ? "on" : "off"}</button>
       <button class="secondary" onclick={() => (sheet = "howto")}>How to play</button>
+      <button id="credits" class="secondary" onclick={() => (sheet = "credits")}>Picture credits</button>
     </div>
     <p class="version">version {__APP_VERSION__}, build {__BUILD_ID__}</p>
     <div class="sheetbtns">
@@ -300,7 +342,7 @@
   <Sheet label="how to play" onClose={() => (sheet = "")}>
     <h2 class="sheet-title">How to play</h2>
     <ol class="howto">
-      <li><b>Pick a picture.</b> One of ours, or make one from a photo.</li>
+      <li><b>Pick a picture.</b> One of ours, a famous one, or make one from a photo.</li>
       <li><b>Pick a color</b> at the bottom. Its spots glow blue.</li>
       <li><b>Tap a spot</b> with the same number to paint it. Or drag your finger over lots of them.</li>
       <li><b>Pinch</b> with two fingers to make the picture bigger. Drag to move around.</li>
@@ -320,11 +362,37 @@
         <button id={`pick-${s}`} onclick={() => openArt(art, s)}>
           <Thumb thumb={had && had.painted ? had.thumb : fadedThumb(art, s)} />
           <b>{s === "squares" ? "Squares" : "Shapes"}</b>
-          <span>{progress(had)}</span>
+          <span>{had && !had.painted ? "ready to paint" : progress(had)}</span>
         </button>
       {/each}
     </div>
     <button id="close" class="secondary" onclick={() => (sheet = "")}>Back</button>
+  </Sheet>
+{:else if sheet === "pack" && pendingPack}
+  {@const p = pendingPack}
+  {@const had = entries.find((e) => e.id === packSaveId(p.id)) ?? null}
+  <Sheet label={p.name} onClose={() => (sheet = "")}>
+    <h2 class="sheet-title">{p.name}</h2>
+    <div class="packpick">
+      {#if had && had.painted}<Thumb thumb={had.thumb} />{:else}<img class="art" src={thumbOf(p.id)} alt="" width="160" height="160" />{/if}
+      <span>{progress(had)}</span>
+    </div>
+    <p class="credit">{creditLine(p)}</p>
+    <button id="pack-keep" class="primary" onclick={() => keepPainting(p)}>{had?.done ? "See it" : "Keep painting"}</button>
+    <button id="pack-new" class="secondary" onclick={() => makePack(p)}>Make it new</button>
+    <p class="hint">Make it new picks new spots and starts it fresh.</p>
+    <button id="close" class="secondary" onclick={() => (sheet = "")}>Back</button>
+  </Sheet>
+{:else if sheet === "credits"}
+  <Sheet label="picture credits" onClose={() => (sheet = "about")}>
+    <h2 class="sheet-title">Picture credits</h2>
+    <p>The famous pictures are old paintings, prints and photos that are free for everyone to use: they are in the public domain, or their owners gave them to it. Each copy came from the page named below it.</p>
+    <ul class="credits">
+      {#each PACK as p (p.id)}
+        <li data-pack={p.id}><b>{p.name}</b> {creditLine(p)} <span class="src">{decodeURI(p.source)}</span>{#if p.terms}<span class="src">terms: {p.terms}</span>{/if}</li>
+      {/each}
+    </ul>
+    <button id="close" class="primary" onclick={() => (sheet = "about")}>Back</button>
   </Sheet>
 {:else if sheet === "delete" && pendingDelete}
   <Sheet label="delete a picture" onClose={() => (sheet = "")}>

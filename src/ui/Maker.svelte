@@ -1,5 +1,14 @@
+<script lang="ts" module>
+  /** a famous picture from the pack, bundled with the game, made into a puzzle the same way as a photo */
+  export interface Source {
+    name: string;
+    credit: string;
+    url: string;
+  }
+</script>
+
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { fromLabels, makePuzzle } from "../engine/puzzle.ts";
   import type { Puzzle, Raster, Style } from "../engine/types.ts";
   import type { Sound } from "../lib/sound.ts";
@@ -7,7 +16,7 @@
   import { clampCrop, cropRaster, drop, readPhoto, startCrop, type Crop } from "./photo.ts";
   import type { PreviewJob, PreviewResult } from "./preview.worker.ts";
 
-  let { sound, onMade, onCancel }: { sound: Sound; onMade: (p: Puzzle) => void; onCancel: () => void } = $props();
+  let { sound, source = null, onMade, onCancel }: { sound: Sound; source?: Source | null; onMade: (p: Puzzle) => void; onCancel: () => void } = $props();
 
   let photo: HTMLCanvasElement | null = null;
   let has = $state(false);
@@ -33,6 +42,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let raster: Raster | null = null;
   let rasterFor = "";
+  let gone = false;
 
   async function chosen(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -40,11 +50,26 @@
     // the file itself is let go of straight away; only the shrunk copy is kept, in memory
     input.value = "";
     if (!file) return;
+    await take(file, "That photo could not be opened. Try another one.");
+  }
+  /** a pack picture is one of the game's own files, from this origin (and offline, from the cache) */
+  onMount(async () => {
+    if (!source) return;
+    const url = source.url;
+    await take(async () => {
+      const r = await fetch(url);
+      if (!r.ok) throw Error(String(r.status));
+      return r.blob();
+    }, "That picture could not be opened right now. Try again in a moment.");
+  });
+  async function take(file: Blob | (() => Promise<Blob>), failed: string) {
     problem = "";
     reading = true;
     try {
       // the new photo is read on the side: if it cannot be opened, the one already here stays
-      const next = await readPhoto(file);
+      const next = await readPhoto(typeof file === "function" ? await file() : file);
+      // the screen was left while the picture was read
+      if (gone) return drop(next);
       drop(photo);
       photo = next;
       crop = startCrop(photo);
@@ -54,7 +79,7 @@
       requestAnimationFrame(drawCrop);
       later(0);
     } catch {
-      problem = "That photo could not be opened. Try another one.";
+      problem = failed;
     } finally {
       reading = false;
     }
@@ -202,7 +227,10 @@
     raster = null;
     has = false;
   }
-  onDestroy(forget);
+  onDestroy(() => {
+    gone = true;
+    forget();
+  });
 </script>
 
 <main class="maker">
@@ -210,17 +238,22 @@
     <button id="maker-back" class="secondary iconbtn" aria-label="back to pictures" onclick={() => { forget(); onCancel(); }}>
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
-    <h1 class="wordmark">Make one</h1>
+    <h1 class="wordmark">{source ? source.name : "Make one"}</h1>
   </div>
   <div class="makebody">
     <div class="choose">
-      <p>{has ? "Drag the square to pick the part you want." : "Pick a photo, or take a new one. It stays on this device."}</p>
-      <label class="filebtn">
-        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-        {has ? "Pick another photo" : "Pick a photo"}
-        <input id="photo" bind:this={fileInput} type="file" accept="image/*" onchange={chosen} />
-      </label>
-      {#if reading}<p role="status">Opening the photo...</p>{/if}
+      {#if source}
+        <p>{has ? "Drag the square to pick the part you want." : "Getting the picture..."}</p>
+        <p class="credit" id="credit">{source.credit}</p>
+      {:else}
+        <p>{has ? "Drag the square to pick the part you want." : "Pick a photo, or take a new one. It stays on this device."}</p>
+        <label class="filebtn">
+          <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+          {has ? "Pick another photo" : "Pick a photo"}
+          <input id="photo" bind:this={fileInput} type="file" accept="image/*" onchange={chosen} />
+        </label>
+        {#if reading}<p role="status">Opening the photo...</p>{/if}
+      {/if}
       {#if problem}<p class="note" role="status">{problem}</p>{/if}
     </div>
     {#if has}
