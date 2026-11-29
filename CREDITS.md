@@ -210,13 +210,13 @@ this file is written from src/content/pack.ts by `npm run credits`.
 - terms: https://www.nasa.gov/nasa-brand-center/images-and-media/
 - files: src/content/pack/saturn.webp, src/content/pack/saturn-thumb.webp
 
-## A puffin
+## A flying puffin
 
-- title: Atlantic puffin
+- title: Puffin in flight
 - by: U.S. Fish and Wildlife Service
-- date: 2009
+- date: 2012
 - from: Wikimedia Commons
-- source: https://commons.wikimedia.org/wiki/File:Atlantic_puffin_(4188077944).jpg
+- source: https://commons.wikimedia.org/wiki/File:Puffin_(15044829326).jpg
 - license: Public domain
 - files: src/content/pack/puffin.webp, src/content/pack/puffin-thumb.webp
 
