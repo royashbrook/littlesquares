@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-import { SIZES, makeFromPhoto, offScreen, openArt, overflow, paintSpots, savedArt, seed, settled, smallTargets, state } from "./helpers.js";
+import { SIZES, choose, makeFromPhoto, offScreen, openArt, overflow, paintSpots, savedArt, seed, settled, smallTargets, state, tapSpot, todo } from "./helpers.js";
 
 for (const [name, viewport] of Object.entries(SIZES)) {
   test.describe(name, () => {
@@ -75,6 +75,55 @@ for (const [name, viewport] of Object.entries(SIZES)) {
       await expect(page.locator(".maker-mark")).toBeInViewport();
       await page.locator("#close").scrollIntoViewIfNeeded();
       await expect(page.locator("#close")).toBeInViewport();
+    });
+  });
+}
+
+// the phone, the smallest phone and the ipad, for the marks a finished picture or color gets
+const MARKS = { "phone portrait": SIZES["phone portrait"], "short phone": { width: 360, height: 640 }, "ipad portrait": SIZES["ipad portrait"] };
+const box = (page, selector) => page.locator(selector).first().evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+});
+for (const [name, viewport] of Object.entries(MARKS)) {
+  test.describe(name, () => {
+    test.use({ viewport });
+
+    test("a done badge is the same small mark as a percent badge, and the cards stay even", async ({ page }) => {
+      await seed(page, [savedArt("cat", "shapes"), savedArt("puppy", "shapes", 5)]);
+      await page.goto("/");
+      await settled(page);
+      const done = await box(page, '[data-art="cat"] .badge.done'), part = await box(page, '[data-art="puppy"] .badge');
+      expect(Math.abs(done.height - part.height), `done ${done.width}x${done.height}, percent ${part.width}x${part.height}`).toBeLessThanOrEqual(1);
+      expect(done.width).toBeLessThan(60);
+      const cat = await box(page, '[data-art="cat"] .open'), puppy = await box(page, '[data-art="puppy"] .open');
+      expect(Math.abs(cat.height - puppy.height)).toBeLessThanOrEqual(1);
+    });
+
+    test("a finished color keeps its swatch size and the picture stays put", async ({ page }) => {
+      await seed(page);
+      await page.goto("/");
+      await openArt(page, "strawberry", "shapes");
+      const spots = await todo(page);
+      const counts = new Map();
+      for (const s of spots) counts.set(s.color, (counts.get(s.color) ?? 0) + 1);
+      const [color] = [...counts].sort((a, b) => a[1] - b[1])[0];
+      await choose(page, color);
+      await settled(page);
+      const swatch = `.swatch[data-color="${color}"]`;
+      const before = { stage: await box(page, ".stage"), palette: await box(page, ".palette"), swatch: await box(page, swatch) };
+      for (const s of spots.filter((x) => x.color === color)) await tapSpot(page, s.id);
+      await expect(page.locator(`${swatch} .tick`)).toBeVisible();
+      await settled(page);
+      const after = { stage: await box(page, ".stage"), palette: await box(page, ".palette"), swatch: await box(page, swatch) };
+      expect(after.swatch.width).toBeCloseTo(before.swatch.width, 0);
+      expect(after.swatch.height).toBeCloseTo(before.swatch.height, 0);
+      expect(after.swatch.height).toBeCloseTo(58, 0);
+      expect(after.palette.height).toBeCloseTo(before.palette.height, 0);
+      expect(after.stage).toEqual(before.stage);
+      // the tick sits on the swatch, inside the palette, not cut off by it
+      const tick = await box(page, `${swatch} .tick`);
+      expect(tick.y + tick.height).toBeLessThanOrEqual(after.palette.y + after.palette.height);
     });
   });
 }
