@@ -128,6 +128,31 @@ for (const [name, viewport] of Object.entries(MARKS)) {
   });
 }
 
+// the narrowest phones: back, progress, whole picture and find one stay on one row
+for (const viewport of [{ width: 360, height: 640 }, { width: 375, height: 667 }]) {
+  test(`the paint bar is one row at ${viewport.width} wide, with real targets`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // nearly done, so the progress reads two digits
+    await seed(page, [savedArt("cat", "squares", 570)]);
+    await page.goto("/");
+    await openArt(page, "cat", "squares");
+    await expect(page.locator("#progress")).toHaveText(/^\d\d% painted$/);
+    await settled(page);
+    const parts = await page.locator(".paintbar > *").evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, right: r.right };
+    }));
+    expect(parts).toHaveLength(4);
+    // every part overlaps every other one up and down: one row
+    expect(Math.max(...parts.map((p) => p.top))).toBeLessThan(Math.min(...parts.map((p) => p.bottom)));
+    expect(Math.max(...parts.map((p) => p.right))).toBeLessThanOrEqual(viewport.width);
+    expect(await smallTargets(page)).toEqual([]);
+    expect(await overflow(page)).toBe(false);
+    // the progress and find one read in full, nothing cut off
+    for (const s of ["#progress", "#find"]) expect(await page.locator(s).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), s).toBe(true);
+  });
+}
+
 test("turning the tablet while painting keeps the paint and the picture on screen", async ({ page }) => {
   await seed(page);
   await page.setViewportSize(SIZES["ipad portrait"]);
