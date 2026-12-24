@@ -1,5 +1,7 @@
 import { test, expect } from "./fixtures.js";
 import { choose, fingerHeld, fingers, makeFromPhoto, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo, touchDrag } from "./helpers.js";
+import { makeBuiltin } from "../src/content/builtin.ts";
+import { artById } from "../src/content/pictures.ts";
 
 /** the board waits this long (its HOLD) before a touch drag paints */
 const HOLD = 150;
@@ -249,6 +251,31 @@ test("an untouched built-in is not saved until something is painted", async ({ p
   await openArt(page, "sun", "squares");
   await page.locator("#back").click();
   expect(await page.evaluate((p) => Object.keys(localStorage).filter((k) => k.startsWith(p)), PREFIX)).toEqual([]);
+});
+
+test("progress is the share of the picture painted, the same on the bar, the card, the sheet and after a reload", async ({ page }) => {
+  await seed(page);
+  await page.goto("/");
+  await openArt(page, "cat", "shapes");
+  // everything but the thin outline strips: most of the cat, though only a third of its spots
+  const cat = makeBuiltin(artById("cat"), "shapes"), outline = cat.palette.length - 1;
+  const left = cat.regions.filter((r) => r.color === outline).reduce((n, r) => n + r.area, 0);
+  const want = `${Math.floor(((cat.w * cat.h - left) / (cat.w * cat.h)) * 100)}%`;
+  const spots = (await todo(page)).filter((s) => s.color !== outline);
+  for (const color of new Set(spots.map((s) => s.color))) {
+    await choose(page, color);
+    for (const s of spots.filter((x) => x.color === color)) await tapSpot(page, s.id);
+  }
+  expect((await state(page)).picture.filled).toBe(spots.length);
+  await expect(page.locator("#progress")).toHaveText(`${want} painted`);
+  await page.locator("#back").click();
+  await expect(page.locator('[data-art="cat"] .badge')).toHaveText(want);
+  await page.locator('[data-art="cat"] .open').click();
+  await expect(page.locator("#pick-shapes")).toContainText(`${want} painted`);
+  await page.reload();
+  await expect(page.locator('[data-art="cat"] .badge')).toHaveText(want);
+  await openArt(page, "cat", "shapes");
+  await expect(page.locator("#progress")).toHaveText(`${want} painted`);
 });
 
 test("paint it again asks first, then starts fresh", async ({ page }) => {

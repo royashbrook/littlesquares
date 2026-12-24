@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { LICENSES, NASA_TERMS, PACK, PACK_IDS, creditsText, packSaveId } from "../src/content/pack.ts";
 import { ART_IDS } from "../src/content/pictures.ts";
+import { createLibrary, entryOf } from "../src/lib/library.ts";
+import { paintedArea, percentOf } from "../src/engine/paint.ts";
 import { makePuzzle } from "../src/engine/puzzle.ts";
 import { ID, checkSave, fromSave, toSave } from "../src/engine/save.ts";
 import { photo } from "./raster.js";
@@ -86,5 +88,33 @@ test("saves made before the pack load exactly as they did, and write back byte f
     assert.equal(toSave(pic), raw);
     // and the old two-argument call still reads them too
     assert.ok(fromSave(raw, ART_IDS));
+  }
+});
+
+test("saves made before progress counted area show the share of the picture that is painted", () => {
+  const old = JSON.parse(readFileSync(new URL("./old-saves.json", import.meta.url), "utf8"));
+  const slots = new Map(old.map((raw) => [`littlesquares:pic:${JSON.parse(raw).id}`, raw]));
+  globalThis.localStorage = {
+    get length() { return slots.size; },
+    key: (i) => [...slots.keys()][i] ?? null,
+    getItem: (k) => slots.get(k) ?? null,
+    setItem: (k, v) => slots.set(k, String(v)),
+    removeItem: (k) => slots.delete(k),
+  };
+  try {
+    const lib = createLibrary();
+    const shelf = lib.load();
+    assert.equal(shelf.entries.length, old.length);
+    for (const e of shelf.entries) {
+      const pic = lib.open(e.id);
+      const want = percentOf(paintedArea(pic.puzzle, pic.filled), pic.puzzle.w * pic.puzzle.h);
+      assert.ok(Number.isInteger(e.percent) && e.percent >= 0 && e.percent <= 100, `${e.id}: ${e.percent}`);
+      // the gallery's quick read and the opened picture agree
+      assert.equal(e.percent, want, e.id);
+      assert.equal(entryOf(pic).percent, want, e.id);
+      assert.equal(e.percent === 100, e.done, e.id);
+    }
+  } finally {
+    delete globalThis.localStorage;
   }
 });

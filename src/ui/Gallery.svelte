@@ -36,7 +36,6 @@
   /** the built-in's most recent picture with any paint on it, if there is one */
   const startedFor = (art: Art) =>
     entries.filter((e) => e.kind === "builtin" && e.art === art.id && e.painted > 0).sort((a, b) => b.updated - a.updated)[0] ?? null;
-  const pct = (e: Entry) => Math.floor((e.painted / e.spots) * 100);
   const packEntry = (p: PackPicture) => entries.find((e) => e.id === packSaveId(p.id)) ?? null;
   const doneArt = (art: Art) => entries.some((e) => (e.id === builtinId(art.id, "squares") || e.id === builtinId(art.id, "shapes")) && e.done);
 </script>
@@ -60,10 +59,10 @@
       <div class="tiles" id="mine">
         {#each mine as e (e.id)}
           <div class="tile" data-id={e.id}>
-            <button class="open" aria-label={e.done ? "your picture, all painted" : `your picture, ${pct(e)}% painted`} onclick={() => onOpen(e)}>
+            <button class="open" aria-label={e.done ? "your picture, all painted" : `your picture, ${e.percent}% painted`} onclick={() => onOpen(e)}>
               <Thumb thumb={e.thumb} />
               <span class="tilename">
-                {#if e.done}<span class="badge done">done</span>{:else}<span class="badge">{pct(e)}%</span>{/if}
+                {#if e.done}<span class="badge done">done</span>{:else}<span class="badge">{e.percent}%</span>{/if}
               </span>
             </button>
             <button class="del" aria-label="delete this picture" onclick={() => onDelete(e)}>
@@ -81,7 +80,7 @@
           <button class="open" aria-label={art.name} onclick={() => onArt(art)}>
             <Thumb thumb={started?.thumb ?? fadedThumb(art, "squares")} />
             <span class="tilename">{art.name}
-              {#if doneArt(art)}<span class="badge done">done</span>{:else if started}<span class="badge">{pct(started)}%</span>{/if}
+              {#if doneArt(art)}<span class="badge done">done</span>{:else if started}<span class="badge">{started.percent}%</span>{/if}
             </span>
           </button>
         </div>
@@ -96,7 +95,7 @@
             {#if e && e.painted}<Thumb thumb={e.thumb} />
             {:else}<img class="art" src={thumbOf(p.id)} alt="" width="160" height="160" loading="lazy" decoding="async" />{/if}
             <span class="tilename">{p.name}
-              {#if e?.done}<span class="badge done">done</span>{:else if e}<span class="badge">{pct(e)}%</span>{/if}
+              {#if e?.done}<span class="badge done">done</span>{:else if e}<span class="badge">{e.percent}%</span>{/if}
             </span>
           </button>
         </div>

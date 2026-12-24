@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { lightness } from "../engine/color.ts";
-  import { filledCount, findOne, isDone, nextColor, remaining } from "../engine/paint.ts";
+  import { findOne, isDone, nextColor, paintedArea, percentOf, remaining } from "../engine/paint.ts";
   import type { Picture } from "../engine/save.ts";
   import type { Sound } from "../lib/sound.ts";
   import { Board } from "./board.ts";
@@ -28,7 +28,7 @@
   const p = untrack(() => picture.puzzle);
   const filled = untrack(() => picture.filled);
   let left = $state(remaining(p, filled));
-  let count = $state(filledCount(filled));
+  let area = $state(paintedArea(p, filled));
   let selected = $state(Math.max(0, left.findIndex((n) => n > 0)));
   let wiggle = $state(false);
   let hint = $state("");
@@ -41,8 +41,7 @@
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let observer: ResizeObserver | undefined;
 
-  const total = p.regions.length;
-  const percent = $derived(Math.floor((count / total) * 100));
+  const percent = $derived(percentOf(area, p.w * p.h));
 
   function pick(c: number, quiet = false) {
     if (!quiet) hint = "";
@@ -57,7 +56,7 @@
   function painted(id: number) {
     const c = p.regions[id].color;
     left[c] -= 1;
-    count += 1;
+    area += p.regions[id].area;
     onPainted();
     if (isDone(p, filled)) {
       sound.play("win");

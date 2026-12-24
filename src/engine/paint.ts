@@ -39,6 +39,11 @@ export function remaining(p: Puzzle, filled: Uint8Array): number[] {
 export const filledCount = (filled: Uint8Array) => filled.reduce((n, f) => n + f, 0);
 export const isDone = (p: Puzzle, filled: Uint8Array) => filledCount(filled) === p.regions.length;
 
+/** pixels painted. progress counts area, not spots, so a thin strip counts for as little as it looks */
+export const paintedArea = (p: Puzzle, filled: Uint8Array) => p.regions.reduce((n, r) => n + (filled[r.id] ? r.area : 0), 0);
+/** whole percent of the picture painted; 100 only once every pixel is */
+export const percentOf = (painted: number, size: number) => Math.floor((painted / size) * 100);
+
 /** a spot of this color still to paint. the smallest comes first, because that is the one a child
  * cannot find; asked again with the last answer, it moves on to the next smallest, and round */
 export function findOne(p: Puzzle, filled: Uint8Array, color: number, after = -1): number {

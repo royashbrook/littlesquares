@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeBuiltin } from "../src/content/builtin.ts";
 import { ARTS, SIDE, artColors, artGrid } from "../src/content/pictures.ts";
-import { findOne, isDone, maxScaleFor, nextColor, regionAt, remaining, smallestWidth, TARGET, tryFill } from "../src/engine/paint.ts";
+import { findOne, isDone, maxScaleFor, nextColor, paintedArea, percentOf, regionAt, remaining, smallestWidth, TARGET, tryFill } from "../src/engine/paint.ts";
 import { narrowest } from "./narrow.js";
 import { gridFor, makePuzzle, MAX_COLORS } from "../src/engine/puzzle.ts";
 import { quantize } from "../src/engine/quantize.ts";
@@ -182,4 +182,28 @@ test("painting every spot finishes the picture, color by color", () => {
   }
   assert.ok(isDone(p, filled));
   assert.ok(remaining(p, filled).every((n) => n === 0));
+});
+
+test("progress counts painted area, so a picture is as far along as it looks", () => {
+  for (const art of ARTS)
+    for (const style of ["squares", "shapes"]) {
+      const p = makeBuiltin(art, style), size = p.w * p.h;
+      assert.equal(p.regions.reduce((n, r) => n + r.area, 0), size, `${art.id} ${style}: the spots cover the picture`);
+      const filled = new Uint8Array(p.regions.length);
+      assert.equal(percentOf(paintedArea(p, filled), size), 0);
+      filled.fill(1);
+      assert.equal(percentOf(paintedArea(p, filled), size), 100);
+      // one spot short is never 100
+      filled[p.regions.reduce((a, r) => (r.area < a.area ? r : a)).id] = 0;
+      assert.ok(percentOf(paintedArea(p, filled), size) < 100, `${art.id} ${style}`);
+    }
+  // the cat in shapes with everything but its thin outline painted: most of the picture, not a third
+  const cat = makeBuiltin(ARTS.find((a) => a.id === "cat"), "shapes");
+  const outline = cat.palette.length - 1;
+  const filled = new Uint8Array(cat.regions.length);
+  for (const r of cat.regions) if (r.color !== outline) filled[r.id] = 1;
+  const outlineArea = cat.regions.filter((r) => r.color === outline).reduce((n, r) => n + r.area, 0);
+  assert.equal(paintedArea(cat, filled), cat.w * cat.h - outlineArea);
+  assert.equal(percentOf(paintedArea(cat, filled), cat.w * cat.h), Math.floor(((cat.w * cat.h - outlineArea) / (cat.w * cat.h)) * 100));
+  assert.ok(percentOf(paintedArea(cat, filled), cat.w * cat.h) > 80);
 });

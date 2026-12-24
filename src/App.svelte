@@ -196,7 +196,7 @@
     return p ? creditLine(p) : "";
   };
   const progress = (e: Entry | null) =>
-    !e || !e.painted ? "not started" : e.done ? "done" : `${Math.floor((e.painted / e.spots) * 100)}% painted`;
+    !e || !e.painted ? "not started" : e.done ? "done" : `${e.percent}% painted`;
 
   // ------------------------------------------------------------------ shell
   let installVisible = $state(false);

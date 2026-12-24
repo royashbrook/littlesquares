@@ -96,12 +96,13 @@ test("painting on a famous picture is still there after a reload, and making it 
   await makePack(page, p.id);
   const made = (await state(page)).picture;
   await paintSpots(page, 5);
+  const shown = (await page.locator("#progress").textContent()).match(/^(\d+)% painted$/)[1];
   await page.locator("#back").click();
   await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toBeVisible();
   // the tile shows the painting so far instead of the picture
   await expect(page.locator(`[data-pack="${p.id}"] canvas`)).toHaveCount(1);
   await page.reload();
-  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveText(`${Math.floor((5 / made.spots) * 100)}%`);
+  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveText(`${shown}%`);
   await page.locator(`[data-pack="${p.id}"] .open`).click();
   await expect(page.locator(".sheet-title")).toHaveText(p.name);
   await expect(page.locator("dialog .credit")).toContainText(p.creator);

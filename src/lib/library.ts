@@ -7,7 +7,7 @@
 // picture's puzzle is only built when it is opened, so launch costs the same with one picture or many.
 import { PACK_IDS } from "../content/pack.ts";
 import { ART_IDS } from "../content/pictures.ts";
-import { filledCount, isDone } from "../engine/paint.ts";
+import { filledCount, isDone, paintedArea, percentOf } from "../engine/paint.ts";
 import { checkSave, fromSave, toSave, type Checked, type Kind, type Picture } from "../engine/save.ts";
 import { thumbnail, type Thumb } from "../engine/thumb.ts";
 import type { Style } from "../engine/types.ts";
@@ -25,6 +25,8 @@ export interface Entry {
   style: Style;
   spots: number;
   painted: number;
+  /** whole percent of the picture's area painted, the number the player sees */
+  percent: number;
   done: boolean;
   updated: number;
   thumb: Thumb;
@@ -41,16 +43,21 @@ export interface Shelf {
 export function entryOf(pic: Picture): Entry {
   const p = pic.puzzle, painted = filledCount(pic.filled);
   return {
-    id: pic.id, kind: pic.kind, art: pic.art, style: p.style, spots: p.regions.length, painted, done: isDone(p, pic.filled), updated: pic.updated,
+    id: pic.id, kind: pic.kind, art: pic.art, style: p.style, spots: p.regions.length, painted,
+    percent: percentOf(paintedArea(p, pic.filled), p.w * p.h), done: isDone(p, pic.filled), updated: pic.updated,
     thumb: thumbnail(p.w, p.h, p.palette, p.labels, (i) => pic.filled[p.regionOf[i]] === 1),
   };
 }
 
 function entryOfChecked(c: Checked): Entry {
-  const painted = filledCount(c.filled), of = c.regionOf;
+  const painted = filledCount(c.filled), of = c.regionOf, size = c.w * c.h;
+  const on = of ? (i: number) => c.filled[of[i]] === 1 : (i: number) => c.filled[i] === 1;
+  let area = 0;
+  for (let i = 0; i < size; i++) if (on(i)) area++;
   return {
-    id: c.id, kind: c.kind, art: c.art, style: c.style, spots: c.filled.length, painted, done: painted === c.filled.length, updated: c.updated,
-    thumb: thumbnail(c.w, c.h, c.palette, c.labels, of ? (i) => c.filled[of[i]] === 1 : (i) => c.filled[i] === 1),
+    id: c.id, kind: c.kind, art: c.art, style: c.style, spots: c.filled.length, painted,
+    percent: percentOf(area, size), done: painted === c.filled.length, updated: c.updated,
+    thumb: thumbnail(c.w, c.h, c.palette, c.labels, on),
   };
 }
 
