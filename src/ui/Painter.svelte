@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { lightness } from "../engine/color.ts";
-  import { findOne, isDone, nextColor, paintedArea, percentOf, remaining } from "../engine/paint.ts";
+  import { findOne, isDone, nextColor, paintedArea, percentOf, remaining, startColor } from "../engine/paint.ts";
   import type { Picture } from "../engine/save.ts";
   import type { Sound } from "../lib/sound.ts";
   import { Board } from "./board.ts";
@@ -29,7 +29,7 @@
   const filled = untrack(() => picture.filled);
   let left = $state(remaining(p, filled));
   let area = $state(paintedArea(p, filled));
-  let selected = $state(Math.max(0, left.findIndex((n) => n > 0)));
+  let selected = $state(startColor(p, filled));
   let wiggle = $state(false);
   let hint = $state("");
   let canvas = $state<HTMLCanvasElement>();

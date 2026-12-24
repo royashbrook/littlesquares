@@ -1,5 +1,7 @@
 // painting rules. only the right number fills, a wrong tap changes nothing, and nothing ever counts
 // a mistake. the board on screen paints through tryFill, so these are the rules the player meets.
+import { dist2, toLab } from "./color.ts";
+import { paleOf } from "./thumb.ts";
 import type { Puzzle } from "./types.ts";
 
 export type FillResult = "filled" | "wrong" | "already" | "outside";
@@ -43,6 +45,19 @@ export const isDone = (p: Puzzle, filled: Uint8Array) => filledCount(filled) ===
 export const paintedArea = (p: Puzzle, filled: Uint8Array) => p.regions.reduce((n, r) => n + (filled[r.id] ? r.area : 0), 0);
 /** whole percent of the picture painted; 100 only once every pixel is */
 export const percentOf = (painted: number, size: number) => Math.floor((painted / size) * 100);
+
+/** how far a color is from the pale grey of its blank spot: below this a painted spot looks blank */
+const CLEAR = 30;
+/** the color to start on: the first with spots left that clearly shows once painted, so a first
+ * tap is seen. the numbers stay in order; with only pale colors left, the first of those */
+export function startColor(p: Puzzle, filled: Uint8Array): number {
+  const left = remaining(p, filled);
+  const clear = p.palette.findIndex((c, i) => {
+    const g = paleOf(c);
+    return left[i] > 0 && dist2(toLab(c), toLab([g, g, g])) >= CLEAR * CLEAR;
+  });
+  return clear >= 0 ? clear : Math.max(0, left.findIndex((n) => n > 0));
+}
 
 /** a spot of this color still to paint. the smallest comes first, because that is the one a child
  * cannot find; asked again with the last answer, it moves on to the next smallest, and round */

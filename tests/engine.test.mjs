@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeBuiltin } from "../src/content/builtin.ts";
 import { ARTS, SIDE, artColors, artGrid } from "../src/content/pictures.ts";
-import { findOne, isDone, maxScaleFor, nextColor, paintedArea, percentOf, regionAt, remaining, smallestWidth, TARGET, tryFill } from "../src/engine/paint.ts";
+import { dist2, toLab } from "../src/engine/color.ts";
+import { findOne, isDone, maxScaleFor, nextColor, paintedArea, percentOf, regionAt, remaining, smallestWidth, startColor, TARGET, tryFill } from "../src/engine/paint.ts";
+import { paleOf } from "../src/engine/thumb.ts";
 import { narrowest } from "./narrow.js";
 import { gridFor, makePuzzle, MAX_COLORS } from "../src/engine/puzzle.ts";
 import { quantize } from "../src/engine/quantize.ts";
@@ -206,4 +208,31 @@ test("progress counts painted area, so a picture is as far along as it looks", (
   assert.equal(paintedArea(cat, filled), cat.w * cat.h - outlineArea);
   assert.equal(percentOf(paintedArea(cat, filled), cat.w * cat.h), Math.floor(((cat.w * cat.h - outlineArea) / (cat.w * cat.h)) * 100));
   assert.ok(percentOf(paintedArea(cat, filled), cat.w * cat.h) > 80);
+});
+
+test("the color picked for you at the start is one a child can see change", () => {
+  const plain = (c) => {
+    const g = paleOf(c);
+    return Math.sqrt(dist2(toLab(c), toLab([g, g, g])));
+  };
+  for (const art of ARTS)
+    for (const style of ["squares", "shapes"]) {
+      const p = makeBuiltin(art, style);
+      const filled = new Uint8Array(p.regions.length);
+      const c = startColor(p, filled);
+      assert.ok(remaining(p, filled)[c] > 0, `${art.id} ${style}`);
+      assert.ok(plain(p.palette[c]) >= 30, `${art.id} ${style}: color ${c + 1} is too close to a blank spot`);
+      // it is the first such color: the numbers are never shuffled to get there
+      for (let i = 0; i < c; i++) assert.ok(plain(p.palette[i]) < 30, `${art.id} ${style}: color ${i + 1} came first`);
+    }
+  // the cat's color 1 is a cream that looks like a blank spot
+  const cat = makeBuiltin(ARTS.find((a) => a.id === "cat"), "squares");
+  const filled = new Uint8Array(cat.regions.length);
+  assert.notEqual(startColor(cat, filled), 0);
+  // a finished color is skipped, and with only pale colors left one of them is still picked
+  const first = startColor(cat, filled);
+  for (const r of cat.regions) if (r.color === first) filled[r.id] = 1;
+  assert.notEqual(startColor(cat, filled), first);
+  for (const r of cat.regions) if (r.color !== 0) filled[r.id] = 1;
+  assert.equal(startColor(cat, filled), 0);
 });

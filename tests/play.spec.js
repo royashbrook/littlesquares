@@ -2,6 +2,14 @@ import { test, expect } from "./fixtures.js";
 import { choose, fingerHeld, fingers, makeFromPhoto, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo, touchDrag } from "./helpers.js";
 import { makeBuiltin } from "../src/content/builtin.ts";
 import { artById } from "../src/content/pictures.ts";
+import { dist2, toLab } from "../src/engine/color.ts";
+import { paleOf } from "../src/engine/thumb.ts";
+
+/** the first color that stands clearly apart from a blank spot once painted */
+const firstClear = (palette) => palette.findIndex((c) => {
+  const g = paleOf(c);
+  return Math.sqrt(dist2(toLab(c), toLab([g, g, g]))) >= 30;
+});
 
 /** the board waits this long (its HOLD) before a touch drag paints */
 const HOLD = 150;
@@ -276,6 +284,23 @@ test("progress is the share of the picture painted, the same on the bar, the car
   await expect(page.locator('[data-art="cat"] .badge')).toHaveText(want);
   await openArt(page, "cat", "shapes");
   await expect(page.locator("#progress")).toHaveText(`${want} painted`);
+});
+
+test("the color picked for you at the start is one that shows when painted, not a pale one", async ({ page }) => {
+  await seed(page);
+  await page.goto("/");
+  for (const style of ["squares", "shapes"]) {
+    await openArt(page, "cat", style);
+    const want = firstClear(makeBuiltin(artById("cat"), style).palette);
+    expect(want).toBeGreaterThan(0);
+    expect((await state(page)).selected).toBe(want);
+    await expect(page.locator(`.swatch[data-color="${want}"]`)).toHaveAttribute("aria-pressed", "true");
+    // and a tap on one of its spots paints it
+    const spot = (await todo(page)).find((s) => s.color === want);
+    await tapSpot(page, spot.id);
+    expect((await state(page)).picture.filled).toBe(1);
+    await page.locator("#back").click();
+  }
 });
 
 test("paint it again asks first, then starts fresh", async ({ page }) => {
