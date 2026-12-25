@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.js";
-import { SIZES, makeFromPhoto, offScreen, openArt, overflow, paintSpots, savedArt, seed, settled, smallTargets, state } from "./helpers.js";
+import { PACK } from "../src/content/pack.ts";
+import { SIZES, choose, makeFromPhoto, offScreen, openArt, overflow, paintSpots, savedArt, seed, settled, smallTargets, state, tapSpot, todo } from "./helpers.js";
 
 for (const [name, viewport] of Object.entries(SIZES)) {
   test.describe(name, () => {
@@ -75,6 +76,157 @@ for (const [name, viewport] of Object.entries(SIZES)) {
       await expect(page.locator(".maker-mark")).toBeInViewport();
       await page.locator("#close").scrollIntoViewIfNeeded();
       await expect(page.locator("#close")).toBeInViewport();
+    });
+  });
+}
+
+// the phone, the smallest phone and the ipad, for the marks a finished picture or color gets
+const MARKS = { "phone portrait": SIZES["phone portrait"], "short phone": { width: 360, height: 640 }, "ipad portrait": SIZES["ipad portrait"] };
+const box = (page, selector) => page.locator(selector).first().evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+});
+for (const [name, viewport] of Object.entries(MARKS)) {
+  test.describe(name, () => {
+    test.use({ viewport });
+
+    test("a done badge is the same small mark as a percent badge, and the cards stay even", async ({ page }) => {
+      await seed(page, [savedArt("cat", "shapes"), savedArt("puppy", "shapes", 5)]);
+      await page.goto("/");
+      await settled(page);
+      const done = await box(page, '[data-art="cat"] .badge.done'), part = await box(page, '[data-art="puppy"] .badge');
+      expect(Math.abs(done.height - part.height), `done ${done.width}x${done.height}, percent ${part.width}x${part.height}`).toBeLessThanOrEqual(1);
+      expect(done.width).toBeLessThan(60);
+      const cat = await box(page, '[data-art="cat"] .open'), puppy = await box(page, '[data-art="puppy"] .open');
+      expect(Math.abs(cat.height - puppy.height)).toBeLessThanOrEqual(1);
+    });
+
+    test("a finished color keeps its swatch size and the picture stays put", async ({ page }) => {
+      await seed(page);
+      await page.goto("/");
+      await openArt(page, "strawberry", "shapes");
+      const spots = await todo(page);
+      const counts = new Map();
+      for (const s of spots) counts.set(s.color, (counts.get(s.color) ?? 0) + 1);
+      const [color] = [...counts].sort((a, b) => a[1] - b[1])[0];
+      await choose(page, color);
+      await settled(page);
+      const swatch = `.swatch[data-color="${color}"]`;
+      const before = { stage: await box(page, ".stage"), palette: await box(page, ".palette"), swatch: await box(page, swatch) };
+      for (const s of spots.filter((x) => x.color === color)) await tapSpot(page, s.id);
+      await expect(page.locator(`${swatch} .tick`)).toBeVisible();
+      await settled(page);
+      const after = { stage: await box(page, ".stage"), palette: await box(page, ".palette"), swatch: await box(page, swatch) };
+      expect(after.swatch.width).toBeCloseTo(before.swatch.width, 0);
+      expect(after.swatch.height).toBeCloseTo(before.swatch.height, 0);
+      expect(after.swatch.height).toBeCloseTo(58, 0);
+      expect(after.palette.height).toBeCloseTo(before.palette.height, 0);
+      expect(after.stage).toEqual(before.stage);
+      // the tick sits on the swatch, inside the palette, not cut off by it
+      const tick = await box(page, `${swatch} .tick`);
+      expect(tick.y + tick.height).toBeLessThanOrEqual(after.palette.y + after.palette.height);
+    });
+  });
+}
+
+// the narrowest phones: back, progress, whole picture and find one stay on one row, each button at
+// the size it has on an ipad, and nothing runs under anything else
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 667 }, { width: 390, height: 844 }]) {
+  test(`the paint bar is one row at ${viewport.width} wide, with real targets`, async ({ page }) => {
+    const bar = () => page.locator(".paintbar > *").evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      // where the shown words really are, which can run past the box they sit in. words kept only
+      // for a screen reader sit in a 1px box and are not drawn
+      let inkLeft = r.left, inkRight = r.right;
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.textContent.trim() || n.parentElement.getBoundingClientRect().width <= 1) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const t = range.getBoundingClientRect();
+        inkLeft = Math.min(inkLeft, t.left);
+        inkRight = Math.max(inkRight, t.right);
+      }
+      return { id: el.id, top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height, inkLeft, inkRight };
+    }));
+    await page.setViewportSize(SIZES["ipad portrait"]);
+    // nearly done, so the progress reads two digits
+    await seed(page, [savedArt("cat", "squares", 570)]);
+    await page.goto("/");
+    await openArt(page, "cat", "squares");
+    await expect(page.locator("#progress")).toHaveText(/^\d\d% painted$/);
+    await settled(page);
+    const normal = await bar();
+    await page.setViewportSize(viewport);
+    await settled(page);
+    const parts = await bar();
+    expect(parts.map((p) => p.id)).toEqual(["back", "progress", "fit", "find"]);
+    // every part overlaps every other one up and down: one row
+    expect(Math.max(...parts.map((p) => p.top))).toBeLessThan(Math.min(...parts.map((p) => p.bottom)));
+    expect(Math.max(...parts.map((p) => p.right))).toBeLessThanOrEqual(viewport.width);
+    // the buttons keep their size: none squeezed, none grown onto two lines
+    for (const [i, p] of parts.entries()) {
+      if (p.id === "progress") continue;
+      expect(Math.abs(p.width - normal[i].width), `${p.id} width ${p.width} against ${normal[i].width}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(p.height - normal[i].height), `${p.id} height ${p.height} against ${normal[i].height}`).toBeLessThanOrEqual(1);
+    }
+    // left to right, nothing runs under its neighbor, words included
+    for (let i = 1; i < parts.length; i++) {
+      const a = parts[i - 1], b = parts[i];
+      expect(Math.max(a.right, a.inkRight), `${a.id} runs under ${b.id}`).toBeLessThanOrEqual(Math.min(b.left, b.inkLeft) + 0.5);
+    }
+    expect(await smallTargets(page)).toEqual([]);
+    expect(await overflow(page)).toBe(false);
+    // the progress and find one read in full, nothing cut off
+    for (const s of ["#progress", "#find"]) expect(await page.locator(s).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), s).toBe(true);
+    // a screen reader still hears the whole "98% painted", even where the word is not drawn
+    expect(await page.locator("#progress").ariaSnapshot()).toMatch(/\b\d\d% painted\b/);
+  });
+}
+
+// on a phone the tray shows only some of the colors: the one picked for you is always in view
+for (const [name, viewport] of Object.entries({ "phone portrait": SIZES["phone portrait"], "short phone": { width: 360, height: 640 } })) {
+  test.describe(name, () => {
+    test.use({ viewport });
+
+    /** the chosen swatch sits wholly inside the part of the tray that can be seen */
+    const chosenShown = (page) => page.evaluate(() => {
+      const tray = document.querySelector(".palette").getBoundingClientRect();
+      const s = document.querySelector('.swatch[aria-pressed="true"]').getBoundingClientRect();
+      return s.left >= tray.left - 0.5 && s.right <= tray.right + 0.5 ? "shown" : `swatch ${Math.round(s.left)}-${Math.round(s.right)}, tray ${Math.round(tray.left)}-${Math.round(tray.right)}`;
+    });
+
+    test("the color picked for you is in view in the tray, when a picture opens and when the next one is picked", async ({ page }) => {
+      // a picture started earlier, with its first colors done, opens on a later one
+      await seed(page, [savedArt("cat", "squares", 570)]);
+      await page.goto("/");
+      const wave = PACK.find((p) => p.id === "great-wave");
+      for (const style of ["squares", "shapes"]) {
+        await page.locator(`[data-pack="${wave.id}"] .open`).click();
+        // made once already: its sheet offers to make it new
+        if (style === "shapes") await page.locator("#pack-new").click();
+        await expect(page.locator("#make-it")).toBeEnabled();
+        await page.locator(`#style-${style}`).click();
+        await expect(page.locator("#make-it")).toBeEnabled();
+        await expect(page.locator("#spots")).toContainText("spots");
+        await page.locator("#make-it").click();
+        await expect(page.locator(".painter")).toBeVisible();
+        expect((await state(page)).selected, `the wave in ${style} starts past what a phone tray shows`).toBeGreaterThan(4);
+        expect(await chosenShown(page), `the wave in ${style}`).toBe("shown");
+        await page.locator("#back").click();
+      }
+      for (const [art, style] of [["rocket", "squares"], ["owl", "shapes"], ["turtle", "squares"], ["cat", "squares"]]) {
+        await openArt(page, art, style);
+        expect(await chosenShown(page), `${art} ${style}`).toBe("shown");
+        await page.locator("#back").click();
+      }
+      // finishing the color picks the next one for you, and that one is brought into view too
+      await openArt(page, "rocket", "shapes");
+      await page.locator(".palette").evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      const color = (await state(page)).selected;
+      for (const s of (await todo(page)).filter((x) => x.color === color)) await tapSpot(page, s.id);
+      await expect.poll(async () => (await state(page)).selected).not.toBe(color);
+      expect(await chosenShown(page), "the next color").toBe("shown");
     });
   });
 }

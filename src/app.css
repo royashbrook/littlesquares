@@ -232,8 +232,14 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.paintbar { display: flex; align-items: center; gap: 8px; padding: 18px 10px 6px; flex-wrap: wrap; }
-.paintbar .progress { flex: 1 1 auto; text-align: center; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
+/* one row on the narrowest phone: the progress words may take two lines, the buttons never move down */
+.paintbar { display: flex; align-items: center; gap: 8px; padding: 18px 10px 6px; }
+.paintbar > button { flex: none; }
+.paintbar .progress { position: relative; flex: 1 1 auto; min-width: 0; text-align: center; font-weight: 700; line-height: 1.2; color: var(--ink-dim); }
+/* under 350 wide "painted" does not fit beside the buttons: the number shows, the word is still read out */
+@media (max-width: 350px) {
+  .paintbar .progress .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .stage { position: relative; min-height: 0; min-width: 0; margin: 0 8px; border-radius: var(--radius); background: var(--stage); overflow: hidden; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 .stage.wiggle { animation: wiggle 0.32s ease; }
@@ -259,7 +265,8 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
 .swatch .tick svg { width: 16px; height: 16px; stroke-width: 3.4; }
 
 /* ---------------------------------------------------------------- done */
-.done {
+/* main.done is the finish screen; a bare .done would also catch the done badge and finished swatches */
+main.done {
   position: relative;
   height: 100%;
   display: flex;
@@ -271,7 +278,7 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
   overflow: hidden;
   text-align: center;
 }
-.done h1 { font-size: clamp(1.8rem, 6dvh, 3rem); color: var(--accent-dim); }
+main.done h1 { font-size: clamp(1.8rem, 6dvh, 3rem); color: var(--accent-dim); }
 .finished { display: block; width: min(86vw, 58dvh); height: min(86vw, 58dvh); border-radius: var(--radius); image-rendering: pixelated; box-shadow: var(--shadow); background: var(--surface-raised); }
 .donebtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .confetti { position: absolute; inset: 0; pointer-events: none; }
@@ -328,7 +335,7 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* a famous picture says what it is and where it came from, quietly */
 .credit { color: var(--ink-dim); font-size: 0.82rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
-.done .credit { max-width: min(86vw, 520px); }
+main.done .credit { max-width: min(86vw, 520px); }
 .hint { color: var(--ink-dim); font-size: 0.9rem; text-align: center; }
 .packpick { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .packpick canvas, .packpick img { width: min(50vw, 200px); height: auto; aspect-ratio: 1; border-radius: var(--radius-sm); object-fit: cover; background: var(--surface-sunk); }

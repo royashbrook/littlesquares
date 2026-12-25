@@ -196,7 +196,7 @@
     return p ? creditLine(p) : "";
   };
   const progress = (e: Entry | null) =>
-    !e || !e.painted ? "not started" : e.done ? "done" : `${Math.floor((e.painted / e.spots) * 100)}% painted`;
+    !e ? "not started" : !e.painted ? "ready to paint" : e.done ? "done" : `${e.percent}% painted`;
 
   // ------------------------------------------------------------------ shell
   let installVisible = $state(false);
@@ -362,7 +362,7 @@
         <button id={`pick-${s}`} onclick={() => openArt(art, s)}>
           <Thumb thumb={had && had.painted ? had.thumb : fadedThumb(art, s)} />
           <b>{s === "squares" ? "Squares" : "Shapes"}</b>
-          <span>{had && !had.painted ? "ready to paint" : progress(had)}</span>
+          <span>{progress(had)}</span>
         </button>
       {/each}
     </div>
@@ -378,7 +378,7 @@
       <span>{progress(had)}</span>
     </div>
     <p class="credit">{creditLine(p)}</p>
-    <button id="pack-keep" class="primary" onclick={() => keepPainting(p)}>{had?.done ? "See it" : "Keep painting"}</button>
+    <button id="pack-keep" class="primary" onclick={() => keepPainting(p)}>{had?.done ? "See it" : had?.painted ? "Keep painting" : "Start painting"}</button>
     <button id="pack-new" class="secondary" onclick={() => makePack(p)}>Make it new</button>
     <p class="hint">Make it new picks new spots and starts it fresh.</p>
     <button id="close" class="secondary" onclick={() => (sheet = "")}>Back</button>

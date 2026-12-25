@@ -1,5 +1,22 @@
 import { test, expect } from "./fixtures.js";
 import { choose, fingerHeld, fingers, makeFromPhoto, openArt, paintSpots, PREFIX, pointOf, savedArt, seed, state, tapSpot, todo, touchDrag } from "./helpers.js";
+import { makeBuiltin } from "../src/content/builtin.ts";
+import { artById } from "../src/content/pictures.ts";
+import { dist2, toLab } from "../src/engine/color.ts";
+import { paleOf } from "../src/engine/thumb.ts";
+
+/** of the colors that stand clearly apart from a blank spot once painted, the one that covers the
+ * most of the picture, the lower number on a tie */
+const biggestClear = (p) => {
+  const area = p.palette.map(() => 0);
+  for (const r of p.regions) area[r.color] += r.area;
+  let best = -1;
+  p.palette.forEach((c, i) => {
+    const g = paleOf(c);
+    if (Math.sqrt(dist2(toLab(c), toLab([g, g, g]))) >= 30 && (best < 0 || area[i] > area[best])) best = i;
+  });
+  return best;
+};
 
 /** the board waits this long (its HOLD) before a touch drag paints */
 const HOLD = 150;
@@ -249,6 +266,52 @@ test("an untouched built-in is not saved until something is painted", async ({ p
   await openArt(page, "sun", "squares");
   await page.locator("#back").click();
   expect(await page.evaluate((p) => Object.keys(localStorage).filter((k) => k.startsWith(p)), PREFIX)).toEqual([]);
+});
+
+test("progress is the share of the picture painted, the same on the bar, the card, the sheet and after a reload", async ({ page }) => {
+  await seed(page);
+  await page.goto("/");
+  await openArt(page, "cat", "shapes");
+  // everything but the thin outline strips: most of the cat, though only a third of its spots
+  const cat = makeBuiltin(artById("cat"), "shapes"), outline = cat.palette.length - 1;
+  const left = cat.regions.filter((r) => r.color === outline).reduce((n, r) => n + r.area, 0);
+  const want = `${Math.floor(((cat.w * cat.h - left) / (cat.w * cat.h)) * 100)}%`;
+  const spots = (await todo(page)).filter((s) => s.color !== outline);
+  for (const color of new Set(spots.map((s) => s.color))) {
+    await choose(page, color);
+    for (const s of spots.filter((x) => x.color === color)) await tapSpot(page, s.id);
+  }
+  expect((await state(page)).picture.filled).toBe(spots.length);
+  await expect(page.locator("#progress")).toHaveText(`${want} painted`);
+  await page.locator("#back").click();
+  await expect(page.locator('[data-art="cat"] .badge')).toHaveText(want);
+  await page.locator('[data-art="cat"] .open').click();
+  await expect(page.locator("#pick-shapes")).toContainText(`${want} painted`);
+  await page.reload();
+  await expect(page.locator('[data-art="cat"] .badge')).toHaveText(want);
+  await openArt(page, "cat", "shapes");
+  await expect(page.locator("#progress")).toHaveText(`${want} painted`);
+});
+
+test("the color picked for you at the start shows when painted and has plenty to paint, and the first tap moves the counter", async ({ page }) => {
+  await seed(page);
+  await page.goto("/");
+  // the cat's color 1 is a cream like a blank spot; the puppy's first clear color is a single spot
+  for (const art of ["cat", "puppy"])
+    for (const style of ["squares", "shapes"]) {
+      await openArt(page, art, style);
+      const want = biggestClear(makeBuiltin(artById(art), style));
+      expect(want).toBeGreaterThan(0);
+      expect((await state(page)).selected, `${art} ${style}`).toBe(want);
+      await expect(page.locator(`.swatch[data-color="${want}"]`)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("#progress")).toHaveText("0% painted");
+      // a tap on one of its spots paints it, and the counter says so, however small the spot
+      const spot = (await todo(page)).find((s) => s.color === want);
+      await tapSpot(page, spot.id);
+      expect((await state(page)).picture.filled).toBe(1);
+      await expect(page.locator("#progress")).not.toHaveText("0% painted");
+      await page.locator("#back").click();
+    }
 });
 
 test("paint it again asks first, then starts fresh", async ({ page }) => {

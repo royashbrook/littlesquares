@@ -96,12 +96,13 @@ test("painting on a famous picture is still there after a reload, and making it 
   await makePack(page, p.id);
   const made = (await state(page)).picture;
   await paintSpots(page, 5);
+  const shown = (await page.locator("#progress").textContent()).match(/^(\d+)% painted$/)[1];
   await page.locator("#back").click();
   await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toBeVisible();
   // the tile shows the painting so far instead of the picture
   await expect(page.locator(`[data-pack="${p.id}"] canvas`)).toHaveCount(1);
   await page.reload();
-  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveText(`${Math.floor((5 / made.spots) * 100)}%`);
+  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveText(`${shown}%`);
   await page.locator(`[data-pack="${p.id}"] .open`).click();
   await expect(page.locator(".sheet-title")).toHaveText(p.name);
   await expect(page.locator("dialog .credit")).toContainText(p.creator);
@@ -123,6 +124,27 @@ test("painting on a famous picture is still there after a reload, and making it 
   expect(fresh.spots).toBeGreaterThan(made.spots);
   await page.reload();
   expect((await state(page)).pictures.filter((e) => e.art === p.id)).toEqual([{ id: made.id, kind: "pack", art: p.id, spots: fresh.spots, filled: 0 }]);
+});
+
+test("a famous picture made but not painted yet says it is ready to paint, and its button says start", async ({ page }) => {
+  const p = PACK[2];
+  await seed(page, [savedPack(p.id, 0)]);
+  await page.goto("/");
+  // its card shows the picture with no number, the way an unmade one does
+  await expect(page.locator(`[data-pack="${p.id}"] img.art`)).toHaveCount(1);
+  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveCount(0);
+  await page.locator(`[data-pack="${p.id}"] .open`).click();
+  await expect(page.locator(".packpick span")).toHaveText("ready to paint");
+  await expect(page.locator("#pack-keep")).toHaveText("Start painting");
+  await page.locator("#pack-keep").click();
+  await expect(page.locator(".painter")).toBeVisible();
+  // once something is painted it is a picture to keep painting
+  await paintSpots(page, 1);
+  await page.locator("#back").click();
+  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveText(/^\d+%$/);
+  await page.locator(`[data-pack="${p.id}"] .open`).click();
+  await expect(page.locator(".packpick span")).toHaveText(/^\d+% painted$/);
+  await expect(page.locator("#pack-keep")).toHaveText("Keep painting");
 });
 
 test("every famous picture is credited in the about sheet, and a finished one says what it is", async ({ page }) => {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { lightness } from "../engine/color.ts";
-  import { filledCount, findOne, isDone, nextColor, remaining } from "../engine/paint.ts";
+  import { findOne, isDone, nextColor, paintedArea, percentOf, remaining, startColor } from "../engine/paint.ts";
   import type { Picture } from "../engine/save.ts";
   import type { Sound } from "../lib/sound.ts";
   import { Board } from "./board.ts";
@@ -28,8 +28,8 @@
   const p = untrack(() => picture.puzzle);
   const filled = untrack(() => picture.filled);
   let left = $state(remaining(p, filled));
-  let count = $state(filledCount(filled));
-  let selected = $state(Math.max(0, left.findIndex((n) => n > 0)));
+  let area = $state(paintedArea(p, filled));
+  let selected = $state(startColor(p, filled));
   let wiggle = $state(false);
   let hint = $state("");
   let canvas = $state<HTMLCanvasElement>();
@@ -41,8 +41,7 @@
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let observer: ResizeObserver | undefined;
 
-  const total = p.regions.length;
-  const percent = $derived(Math.floor((count / total) * 100));
+  const percent = $derived(percentOf(area, p.w * p.h));
 
   function pick(c: number, quiet = false) {
     if (!quiet) hint = "";
@@ -50,14 +49,16 @@
     board?.select(c);
     lastFound = -1;
     if (!quiet) sound.play("tap");
-    // keep the chosen swatch in view on a phone
-    palette?.querySelector<HTMLElement>(`[data-color="${c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    showSwatch(c);
   }
+  /** keeps the chosen swatch in view on a phone, where the tray shows only some of the colors */
+  const showSwatch = (c: number) =>
+    palette?.querySelector<HTMLElement>(`[data-color="${c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
   function painted(id: number) {
     const c = p.regions[id].color;
     left[c] -= 1;
-    count += 1;
+    area += p.regions[id].area;
     onPainted();
     if (isDone(p, filled)) {
       sound.play("win");
@@ -107,6 +108,8 @@
     observer = new ResizeObserver(() => board?.resize(host.clientWidth, host.clientHeight));
     observer.observe(host);
     board.resize(host.clientWidth, host.clientHeight);
+    // the color picked for you may be past the end of a phone's tray
+    showSwatch(selected);
     (window as unknown as { __littlesquaresBoard?: Board }).__littlesquaresBoard = board;
   });
   onDestroy(() => {
@@ -124,7 +127,7 @@
     <button id="back" class="secondary iconbtn" aria-label="back to pictures" onclick={onBack}>
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
-    <span class="progress" id="progress" aria-live="polite">{percent}% painted</span>
+    <span class="progress" id="progress" aria-live="polite">{percent}% <span class="word">painted</span></span>
     <button id="fit" class="secondary iconbtn" aria-label="see the whole picture" onclick={() => board?.fit()}>
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
     </button>
