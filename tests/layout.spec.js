@@ -231,6 +231,96 @@ for (const [name, viewport] of Object.entries({ "phone portrait": SIZES["phone p
   });
 }
 
+/** the tray and every swatch in it, as drawn */
+const tray = (page) => page.evaluate(() => {
+  const el = document.querySelector(".palette"), r = el.getBoundingClientRect();
+  const box = (b) => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height });
+  return {
+    box: box(r),
+    swipes: el.scrollWidth > el.clientWidth + 1,
+    swatches: [...el.querySelectorAll(".swatch")].map((s) => box(s.getBoundingClientRect())),
+  };
+});
+
+/** a famous picture through the maker, in a style */
+async function makeWave(page, style) {
+  const wave = PACK.find((p) => p.id === "great-wave");
+  await page.locator(`[data-pack="${wave.id}"] .open`).click();
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await page.locator(`#style-${style}`).click();
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await expect(page.locator("#spots")).toContainText("spots");
+  await page.locator("#make-it").click();
+  await expect(page.locator(".painter")).toBeVisible();
+}
+
+// on a phone a child who never swipes the tray still reaches every color: the tray wraps or its
+// swatches shrink, never below a real target, and the picture keeps the whole width of the board
+for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 360, height: 640 }, { width: 320, height: 568 }]) {
+  test.describe(`${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test("every color is in the tray without a swipe, at a size a finger can hit, and the picture keeps its size", async ({ page }) => {
+      await seed(page);
+      await page.goto("/");
+      const reach = async (what, colors) => {
+        await settled(page);
+        const t = await tray(page);
+        expect(t.swatches.length, what).toBe(colors);
+        expect(t.swipes, `${what}: the tray needs a swipe`).toBe(false);
+        for (const [i, s] of t.swatches.entries()) {
+          const at = `${what} color ${i + 1} at ${Math.round(s.left)}-${Math.round(s.right)}, tray ${Math.round(t.box.left)}-${Math.round(t.box.right)}`;
+          expect(s.left, at).toBeGreaterThanOrEqual(t.box.left - 0.5);
+          expect(s.right, at).toBeLessThanOrEqual(t.box.right + 0.5);
+          expect(s.top, at).toBeGreaterThanOrEqual(t.box.top - 0.5);
+          expect(s.bottom, at).toBeLessThanOrEqual(t.box.bottom + 0.5);
+          expect(Math.min(s.width, s.height), `${at}: ${s.width}x${s.height}`).toBeGreaterThanOrEqual(44);
+          // still a round crayon, not squashed
+          expect(Math.abs(s.width - s.height), at).toBeLessThanOrEqual(1);
+        }
+        expect(await smallTargets(page), what).toEqual([]);
+        expect(await overflow(page), what).toBe(false);
+        // the whole tray is on screen
+        expect(await offScreen(page, ".palette"), what).toBe(0);
+        // a wider tray costs only height the picture did not need: it still fills the board's width
+        const s = await state(page), stage = await page.locator(".stage").boundingBox();
+        expect(Math.abs(s.view.fitScale * s.picture.w - stage.width * 0.96), `${what}: picture ${s.view.fitScale * s.picture.w} wide on a board ${stage.width} wide`).toBeLessThanOrEqual(1);
+      };
+      for (const [art, style] of [["cat", "squares"], ["rainbow", "shapes"]]) {
+        await openArt(page, art, style);
+        await reach(`${art} ${style}`, (await state(page)).picture.colors);
+        await page.locator("#back").click();
+      }
+      await makeWave(page, "squares");
+      expect((await state(page)).picture.colors).toBe(10);
+      await reach("the big wave", 10);
+      await page.locator("#back").click();
+      await makeFromPhoto(page, { style: "squares", more: 6 });
+      expect((await state(page)).picture.colors).toBe(16);
+      await reach("a photo with sixteen colors", 16);
+    });
+  });
+}
+
+// the ipad already shows every color of a famous picture on one row at full size: it stays that way
+test("on the ipad the tray stays one row of full-size crayons", async ({ page }) => {
+  await page.setViewportSize(SIZES["ipad portrait"]);
+  await seed(page);
+  await page.goto("/");
+  await makeWave(page, "squares");
+  await settled(page);
+  const t = await tray(page);
+  expect(t.swatches).toHaveLength(10);
+  expect(t.swipes).toBe(false);
+  // one row: the picked crayon sits a few pixels higher than the rest
+  const tops = t.swatches.map((s) => s.top);
+  expect(Math.max(...tops) - Math.min(...tops), "one row").toBeLessThanOrEqual(4);
+  for (const s of t.swatches) {
+    expect(s.width).toBeCloseTo(58, 0);
+    expect(s.height).toBeCloseTo(58, 0);
+  }
+});
+
 test("turning the tablet while painting keeps the paint and the picture on screen", async ({ page }) => {
   await seed(page);
   await page.setViewportSize(SIZES["ipad portrait"]);

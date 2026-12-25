@@ -257,6 +257,10 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
   border: 3px solid var(--surface-raised);
   font: 800 1.25rem var(--font-ui);
 }
+/* where a row of full-size crayons does not fit (a phone), every color still shows without a swipe:
+   Painter picks how many go to a row and how big they are, never under a finger's size */
+.palette.snug { display: grid; grid-template-columns: repeat(var(--cols), var(--swatch)); justify-content: center; gap: 10px 8px; padding: 12px 8px; overflow: visible; }
+.palette.snug .swatch { width: var(--swatch); height: var(--swatch); }
 .swatch.light { color: var(--ink); }
 .swatch.dark { color: #ffffff; }
 .swatch[aria-pressed="true"] { outline: 4px solid var(--ink); outline-offset: 2px; transform: translateY(-3px); }
