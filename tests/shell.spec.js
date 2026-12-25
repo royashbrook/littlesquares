@@ -39,6 +39,7 @@ test("how to play opens in the app", async ({ page }) => {
   await page.locator("#howto").click();
   await expect(page.getByRole("heading", { name: "How to play" })).toBeVisible();
   await expect(page.locator(".howto")).toContainText("Find one");
+  await expect(page.locator(".howto li", { hasText: "Tap a spot" })).toContainText("Tap tiny squares to zoom in.");
   await page.locator("#close").click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
