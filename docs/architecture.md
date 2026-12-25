@@ -108,13 +108,16 @@ a tap paints the spot under it. a drag that starts on a spot of the chosen color
 path; a drag from anywhere else moves the picture; two fingers zoom and move. on an ipad the second
 finger of a pinch lands up to ~60ms after the first, so a touch drag starts painting only after it
 has moved past 8px and lasted 150ms; a second finger before that makes a pinch that paints nothing,
-and a stroke lifted before then paints the path it took. in a squares picture whose squares are under
-24 css px across on screen (`TAPPABLE`), a finger's tap paints nothing and zooms in to the square it
-landed on, to the size "find one" uses, and the next tap paints. a second tap while that zoom is
-moving lets it finish and does nothing else, so a quick double tap never stops it halfway. drags paint
-at any size, and so do a mouse and a pencil, which can aim. the hold is timed with `performance.now()`;
+and a stroke lifted before then paints the path it took. the hold is timed with `performance.now()`;
 the pinch tests stand in for that clock only while they send their events, so they land fingers at
 exact times on any machine, and the game itself carries no clock anything else could swap.
+
+in a squares picture whose squares are under 20 css px across on screen (`TAPPABLE`), a finger's tap
+paints nothing and zooms in to the square it landed on, to the size "find one" uses, and the next tap
+paints. a tap while that zoom is moving does nothing, and the zoom still ends when it was always going
+to, so a child who taps quickly never stops it halfway or holds it up. drags paint at any size, and so
+do a mouse and a pencil, which can aim. `tests/board.test.mjs` holds the timing, on the board itself in
+node with a clock the test moves.
 
 ## saves
 

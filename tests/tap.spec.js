@@ -3,7 +3,8 @@ import { choose, fingers, makeWave, openArt, pinchOut, pointOf, savedArt, seed, 
 
 // a tap here is a real touch in both engines (page.touchscreen). playwright has no real drag or second
 // finger in webkit, so chromium sends those through devtools as real touches, and webkit is sent the
-// touch pointer events a finger makes
+// touch pointer events a finger makes. a stroke quicker than the board's hold is sent as those events in
+// both, because devtools can take longer than the hold to send one. exact timing is in board.test.mjs
 
 const PHONES = [[390, 844], [375, 667], [360, 640], [320, 568], [430, 932], [844, 390], [667, 375]];
 const PICTURES = { "the cat": (page) => openArt(page, "cat", "squares"), "the big wave": (page) => makeWave(page, "squares") };
@@ -52,14 +53,14 @@ async function longestRun(page) {
   }
   return best;
 }
-/** one finger from a point to another over `ms`, lifted at the end */
+/** one finger from a point to another over `ms`, lifted at the end. 0 is all at once */
 async function drag(page, browserName, from, to, ms) {
-  if (browserName !== "chromium") return touchDrag(page, from, to, ms);
+  if (browserName !== "chromium" || !ms) return touchDrag(page, from, to, ms);
   const cdp = await page.context().newCDPSession(page);
   const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   await send("touchStart", [from]);
   for (let k = 1; k <= 12; k++) {
-    if (ms) await page.waitForTimeout(ms / 12);
+    await page.waitForTimeout(ms / 12);
     await send("touchMove", [{ x: from.x + ((to.x - from.x) * k) / 12, y: from.y + ((to.y - from.y) * k) / 12 }]);
   }
   await send("touchEnd", []);
@@ -169,7 +170,7 @@ test("a finger drag that starts on another number still moves the picture, and a
   await pinchOut(page, { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }, 20, 40);
   v = await still(page);
   expect(v.square).toBeGreaterThan(v.whole * 1.5);
-  expect(v.square).toBeLessThan(24);
+  expect(v.square).toBeLessThan(20);
   const { other } = await middle(page), at = await pointOf(page, other.id);
   await drag(page, browserName, at, { x: at.x, y: at.y - 40 }, 300);
   const after = await still(page);
@@ -182,13 +183,17 @@ test("a finger drag that starts on another number still moves the picture, and a
   expect(await filled(page)).toBe(0);
 });
 
-for (const name of ["ipad portrait", "ipad landscape"])
+// the last one is an ipad mini on its side, or near enough a bigger one in a safari tab: the cat's
+// squares are at their smallest on an ipad there, 23.8px
+const IPADS = { "ipad portrait": SIZES["ipad portrait"], "ipad landscape": SIZES["ipad landscape"], "ipad mini landscape": { width: 1133, height: 744 } };
+for (const [name, viewport] of Object.entries(IPADS))
   test.describe(name, () => {
-    test.use({ viewport: SIZES[name] });
+    test.use({ viewport });
     test("the cat's squares are big enough, so a finger tap paints at once", async ({ page }) => {
       await start(page, PICTURES["the cat"]);
       const whole = await still(page);
-      expect(whole.square).toBeGreaterThan(24);
+      expect(whole.square).toBeGreaterThanOrEqual(20);
+      if (name === "ipad mini landscape") expect(whole.square).toBeCloseTo(23.8, 1);
       await fingerTap(page, (await middle(page)).right.id);
       expect(await filled(page)).toBe(1);
       expect(await still(page)).toEqual(whole);
@@ -196,6 +201,33 @@ for (const name of ["ipad portrait", "ipad landscape"])
     test("the big wave's are not, so a finger tap zooms in first", async ({ page }) => {
       await start(page, PICTURES["the big wave"]);
       await tapZoomsThenPaints(page);
+    });
+    test("a child who keeps tapping the big wave, three taps 300ms apart, has painted by the third", async ({ page }) => {
+      await start(page, PICTURES["the big wave"]);
+      const { right } = await middle(page), at = await pointOf(page, right.id);
+      // the page's clock is stood in for and every frame drawn by hand, so the taps are 300ms apart
+      // on any machine. the first is on the square, the rest where it went, the middle of the board
+      const painted = await page.evaluate((first) => {
+        const b = window.__littlesquaresBoard, c = document.querySelector(".stage canvas"), s = c.getBoundingClientRect();
+        let t = performance.now() - 1000;
+        Object.defineProperty(performance, "now", { value: () => t, configurable: true, writable: true });
+        const send = (type, id, p) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: true, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true }));
+        const pass = (ms) => { for (let k = 0; k < ms; k += 20) { t += 20; b.draw(); } };
+        try {
+          return [0, 1, 2].map((i) => {
+            const p = i ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : first;
+            send("pointerdown", 91 + i, p);
+            pass(80);
+            send("pointerup", 91 + i, p);
+            pass(220);
+            return window.__littlesquares.state().picture.filled;
+          });
+        } finally {
+          delete performance.now;
+        }
+      }, at);
+      expect(painted).toEqual([0, 0, 1]);
+      expect((await todo(page)).some((s) => s.id === right.id), "and it is the square first tapped").toBe(false);
     });
   });
 
@@ -222,7 +254,7 @@ test.describe("on a phone", () => {
         delete performance.now;
       }
     }, at);
-    expect(midway, "the second tap landed during the zoom").toBeGreaterThan(24);
+    expect(midway, "the second tap landed during the zoom").toBeGreaterThan(20);
     expect(midway).toBeLessThan(47);
     const v = await still(page), stage = await page.locator(".stage").boundingBox(), now = await pointOf(page, right.id);
     expect(v.square).toBeCloseTo(48, 1);
