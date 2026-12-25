@@ -6,7 +6,7 @@ import { dist2, toLab } from "../src/engine/color.ts";
 import { findOne, isDone, maxScaleFor, nextColor, paintedArea, percentOf, regionAt, remaining, smallestWidth, startColor, TARGET, tryFill } from "../src/engine/paint.ts";
 import { paleOf } from "../src/engine/thumb.ts";
 import { narrowest } from "./narrow.js";
-import { gridFor, makePuzzle, MAX_COLORS } from "../src/engine/puzzle.ts";
+import { fromLabels, gridFor, makePuzzle, MAX_COLORS } from "../src/engine/puzzle.ts";
 import { quantize } from "../src/engine/quantize.ts";
 import { buildRegions, depth } from "../src/engine/regions.ts";
 import { flatten, resample } from "../src/engine/resample.ts";
@@ -257,4 +257,17 @@ test("the color picked for you at the start is one a child can see change", () =
   assert.notEqual(startColor(cat, filled), first);
   for (const r of cat.regions) if (r.color !== 0) filled[r.id] = 1;
   assert.equal(startColor(cat, filled), 0);
+  // two clear colors with the same area left: the lower number, wherever their spots sit
+  const red = [220, 40, 40], navy = [30, 40, 110], cream = [255, 243, 224];
+  for (const style of ["squares", "shapes"])
+    for (const labels of [[0, 0, 1, 1], [1, 1, 0, 0], [0, 1, 0, 1]]) {
+      const tie = fromLabels(style, 4, 1, [red, navy], Uint8Array.from(labels));
+      assert.equal(startColor(tie, new Uint8Array(tie.regions.length)), 0, `${style} ${labels}`);
+      // and with a pale color first, the lower of the two clear ones
+      const pale = fromLabels(style, 6, 1, [cream, red, navy], Uint8Array.from([0, 0, ...labels.map((l) => l + 1)]));
+      assert.equal(startColor(pale, new Uint8Array(pale.regions.length)), 1, `${style} pale first ${labels}`);
+    }
+  // the same tie among pale colors only
+  const pales = fromLabels("squares", 2, 1, [cream, [250, 250, 245]], Uint8Array.from([1, 0]));
+  assert.equal(startColor(pales, new Uint8Array(pales.regions.length)), 0);
 });
