@@ -179,6 +179,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     expect(await overflow(page)).toBe(false);
     // the progress and find one read in full, nothing cut off
     for (const s of ["#progress", "#find"]) expect(await page.locator(s).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), s).toBe(true);
+    // a screen reader still hears the whole "98% painted", even where the word is not drawn
+    expect(await page.locator("#progress").ariaSnapshot()).toMatch(/\b\d\d% painted\b/);
   });
 }
 
