@@ -55,16 +55,22 @@
       tray = null;
       return;
     }
+    // on its side a phone's picture is held by the board's height, so every row and every pixel of
+    // tray height comes out of the picture: as few rows as 44px crayons allow, and no bigger than
+    // they need to be. standing up the picture is held by the width, so the crayons can be bigger
+    const painter = palette.parentElement;
+    const side = !!painter && painter.clientWidth > painter.clientHeight;
     const room = width - 2 * SNUG_PAD;
     const size = (rows: number) => {
       const cols = Math.ceil(n / rows);
       return Math.floor((room - SNUG_GAP * (cols - 1)) / cols);
     };
     let rows = 1;
-    while (rows < n && size(rows) < COMFY) rows++;
+    while (rows < n && size(rows) < (side ? SMALLEST : COMFY)) rows++;
     // a third row costs the picture room: a little smaller is better, as long as it is still a target
-    if (rows > 2 && size(rows - 1) >= SMALLEST) rows--;
-    const next = { cols: Math.ceil(n / rows), size: Math.min(SWATCH, size(rows)) };
+    if (!side && rows > 2 && size(rows - 1) >= SMALLEST) rows--;
+    const most = side && rows > 1 ? COMFY : SWATCH;
+    const next = { cols: Math.ceil(n / rows), size: Math.min(most, size(rows)) };
     if (tray?.cols !== next.cols || tray?.size !== next.size) tray = next;
   }
 
@@ -174,7 +180,7 @@
   <div
     class="palette"
     class:snug={!!tray}
-    style:--cols={tray?.cols}
+    style:--row={tray ? `${tray.cols * tray.size + (tray.cols - 1) * SNUG_GAP}px` : undefined}
     style:--swatch={tray ? `${tray.size}px` : undefined}
     bind:this={palette}
     role="toolbar"

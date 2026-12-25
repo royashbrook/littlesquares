@@ -242,6 +242,46 @@ const tray = (page) => page.evaluate(() => {
   };
 });
 
+/** the swatches grouped into the rows they sit on (the picked one sits a few px higher) */
+const rowsOf = (swatches) => {
+  const rows = [];
+  for (const s of [...swatches].sort((a, b) => a.top - b.top || a.left - b.left)) {
+    const row = rows.find((r) => Math.abs(r[0].top - s.top) <= 8);
+    if (row) row.push(s);
+    else rows.push([s]);
+  }
+  return rows;
+};
+
+/** every color is in reach with no swipe: each swatch wholly inside a tray no wider than the screen,
+ * a real target and round, every row of a wrapped tray centered, and the board and its buttons on screen */
+async function inReach(page, what) {
+  await settled(page);
+  const t = await tray(page), width = page.viewportSize().width;
+  expect(t.swipes, `${what}: the tray needs a swipe`).toBe(false);
+  expect(t.box.right, `${what}: tray ${Math.round(t.box.width)} wide on a screen ${width} wide`).toBeLessThanOrEqual(width + 0.5);
+  for (const [i, s] of t.swatches.entries()) {
+    const at = `${what} color ${i + 1} at ${Math.round(s.left)}-${Math.round(s.right)}, tray ${Math.round(t.box.left)}-${Math.round(t.box.right)}`;
+    expect(s.left, at).toBeGreaterThanOrEqual(t.box.left - 0.5);
+    expect(s.right, at).toBeLessThanOrEqual(t.box.right + 0.5);
+    expect(s.top, at).toBeGreaterThanOrEqual(t.box.top - 0.5);
+    expect(s.bottom, at).toBeLessThanOrEqual(t.box.bottom + 0.5);
+    expect(Math.min(s.width, s.height), `${at}: ${s.width}x${s.height}`).toBeGreaterThanOrEqual(44);
+    // still a round crayon, not squashed
+    expect(Math.abs(s.width - s.height), at).toBeLessThanOrEqual(1);
+  }
+  const rows = rowsOf(t.swatches);
+  if (rows.length > 1)
+    for (const [i, row] of rows.entries()) {
+      const left = Math.min(...row.map((s) => s.left)) - t.box.left, right = t.box.right - Math.max(...row.map((s) => s.right));
+      expect(Math.abs(left - right), `${what}: row ${i + 1} sits ${Math.round(left)}px from the left, ${Math.round(right)}px from the right`).toBeLessThanOrEqual(1);
+    }
+  expect(await smallTargets(page), what).toEqual([]);
+  expect(await overflow(page), what).toBe(false);
+  for (const s of [".palette", ".stage", "#back", "#fit", "#find"]) expect(await offScreen(page, s), `${what}: ${s} off screen`).toBe(0);
+  return { ...t, rows };
+}
+
 /** a famous picture through the maker, in a style */
 async function makeWave(page, style) {
   const wave = PACK.find((p) => p.id === "great-wave");
@@ -264,24 +304,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }
       await seed(page);
       await page.goto("/");
       const reach = async (what, colors) => {
-        await settled(page);
-        const t = await tray(page);
+        const t = await inReach(page, what);
         expect(t.swatches.length, what).toBe(colors);
-        expect(t.swipes, `${what}: the tray needs a swipe`).toBe(false);
-        for (const [i, s] of t.swatches.entries()) {
-          const at = `${what} color ${i + 1} at ${Math.round(s.left)}-${Math.round(s.right)}, tray ${Math.round(t.box.left)}-${Math.round(t.box.right)}`;
-          expect(s.left, at).toBeGreaterThanOrEqual(t.box.left - 0.5);
-          expect(s.right, at).toBeLessThanOrEqual(t.box.right + 0.5);
-          expect(s.top, at).toBeGreaterThanOrEqual(t.box.top - 0.5);
-          expect(s.bottom, at).toBeLessThanOrEqual(t.box.bottom + 0.5);
-          expect(Math.min(s.width, s.height), `${at}: ${s.width}x${s.height}`).toBeGreaterThanOrEqual(44);
-          // still a round crayon, not squashed
-          expect(Math.abs(s.width - s.height), at).toBeLessThanOrEqual(1);
-        }
-        expect(await smallTargets(page), what).toEqual([]);
-        expect(await overflow(page), what).toBe(false);
-        // the whole tray is on screen
-        expect(await offScreen(page, ".palette"), what).toBe(0);
         // a wider tray costs only height the picture did not need: it still fills the board's width
         const s = await state(page), stage = await page.locator(".stage").boundingBox();
         expect(Math.abs(s.view.fitScale * s.picture.w - stage.width * 0.96), `${what}: picture ${s.view.fitScale * s.picture.w} wide on a board ${stage.width} wide`).toBeLessThanOrEqual(1);
@@ -301,6 +325,49 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }
     });
   });
 }
+
+// a phone turned on its side and back, with a tray on more than one row: the tray and the board
+// follow the screen each way, nothing is left wider than it
+for (const [what, phone, open] of [
+  ["the big wave", { width: 375, height: 667 }, (page) => makeWave(page, "squares")],
+  ["a photo with sixteen colors", { width: 390, height: 844 }, (page) => makeFromPhoto(page, { style: "squares", more: 6 })],
+]) {
+  test(`turning the phone on its side and back with ${what} keeps the tray and the board on screen`, async ({ page }) => {
+    await page.setViewportSize(phone);
+    await seed(page);
+    await page.goto("/");
+    await open(page);
+    const side = { width: phone.height, height: phone.width };
+    expect((await inReach(page, `${what} at ${phone.width}x${phone.height}`)).rows.length, "the tray is on more than one row").toBeGreaterThan(1);
+    for (const [i, viewport] of [side, phone, side, phone].entries()) {
+      await page.setViewportSize(viewport);
+      const at = `${what}, turn ${i + 1}, ${viewport.width}x${viewport.height}`;
+      // the tray settles to the new width, and does not stay at the old one
+      await expect.poll(async () => Math.round((await tray(page)).box.width), { message: at }).toBe(viewport.width);
+      await inReach(page, at);
+      const stage = await page.locator(".stage").boundingBox();
+      expect(stage.width, at).toBeLessThanOrEqual(viewport.width);
+    }
+  });
+}
+
+// on its side a phone's picture is held by the board's height, so every row of tray costs picture:
+// where one row of crayons a finger can hit fits, the tray is one row, and where it does not, the
+// rows are no bigger than they need to be
+test("on a phone turned on its side, sixteen colors keep to one row where they fit, and stay small where they wrap", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await seed(page);
+  await page.goto("/");
+  await makeFromPhoto(page, { style: "squares", more: 6 });
+  expect((await state(page)).picture.colors).toBe(16);
+  const wide = await inReach(page, "16 colors at 844x390");
+  expect(wide.rows.length, "one row at 844x390").toBe(1);
+  await page.setViewportSize({ width: 667, height: 375 });
+  await expect.poll(async () => Math.round((await tray(page)).box.width)).toBe(667);
+  const narrow = await inReach(page, "16 colors at 667x375");
+  expect(narrow.rows.length, "two rows at 667x375").toBe(2);
+  for (const s of narrow.swatches) expect(s.width, "a wrapped crayon on its side").toBeLessThanOrEqual(48.5);
+});
 
 // zoomed in on a phone, a child can drag the picture as far as they like and it stays on the board,
 // its edge at most a little way in from the board's edge

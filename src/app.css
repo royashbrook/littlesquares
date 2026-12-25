@@ -244,7 +244,8 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 .stage.wiggle { animation: wiggle 0.32s ease; }
 .stage .note { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0 auto; text-align: center; pointer-events: none; }
-.palette { display: flex; gap: 10px; overflow-x: auto; padding: 12px 14px 12px; scrollbar-width: none; scroll-padding: 14px; }
+/* min-width 0: the painter's column follows the screen, never the tray's old width after a turn */
+.palette { display: flex; gap: 10px; min-width: 0; overflow-x: auto; padding: 12px 14px 12px; scrollbar-width: none; scroll-padding: 14px; }
 .swatch {
   position: relative;
   flex: 0 0 auto;
@@ -258,8 +259,10 @@ input[type="range"] { flex: 1 1 200px; min-width: 160px; height: 44px; accent-co
   font: 800 1.25rem var(--font-ui);
 }
 /* where a row of full-size crayons does not fit (a phone), every color still shows without a swipe:
-   Painter picks how many go to a row and how big they are, never under a finger's size */
-.palette.snug { display: grid; grid-template-columns: repeat(var(--cols), var(--swatch)); justify-content: center; gap: 10px 8px; padding: 12px 8px; overflow: visible; }
+   Painter picks how many go to a row and how big they are, never under a finger's size. the side
+   padding leaves room for just one full row (--row, plus a pixel of slack), so a short last row
+   sits centered under the rest */
+.palette.snug { flex-wrap: wrap; justify-content: center; gap: 10px 8px; padding: 12px max(8px, calc((100% - var(--row) - 1px) / 2)); overflow: visible; }
 .palette.snug .swatch { width: var(--swatch); height: var(--swatch); }
 .swatch.light { color: var(--ink); }
 .swatch.dark { color: #ffffff; }
