@@ -344,7 +344,7 @@
     <ol class="howto">
       <li><b>Pick a picture.</b> One of ours, a famous one, or make one from a photo.</li>
       <li><b>Pick a color</b> at the bottom. Its spots glow blue.</li>
-      <li><b>Tap a spot</b> with the same number to paint it. Or drag your finger over lots of them.</li>
+      <li><b>Tap a spot</b> with the same number to paint it. Or drag your finger over lots of them. Tap tiny squares to zoom in.</li>
       <li><b>Pinch</b> with two fingers to make the picture bigger. Drag to move around.</li>
       <li>Can't find one? Tap <b>Find one</b>.</li>
       <li>There is no hurry and no wrong. Paint until it is all done!</li>

@@ -81,6 +81,17 @@ export async function makeFromPhoto(page, { style = "shapes", detail = null, mor
   await expect(page.locator(".painter")).toBeVisible();
 }
 
+/** the big wave, a famous picture, through the maker, in a style */
+export async function makeWave(page, style) {
+  await page.locator('[data-pack="great-wave"] .open').click();
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await page.locator(`#style-${style}`).click();
+  await expect(page.locator("#make-it")).toBeEnabled();
+  await expect(page.locator("#spots")).toContainText("spots");
+  await page.locator("#make-it").click();
+  await expect(page.locator(".painter")).toBeVisible();
+}
+
 /** two fingers on the picture: they start from and end at the given points. by default both land
  * at once. `late` lands the second finger that many ms after the first, and `drift` moves the first
  * finger that far meanwhile, the way a real hand starts a pinch on an ipad. the page's clock is

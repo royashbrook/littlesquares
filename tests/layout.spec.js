@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures.js";
 import { PACK } from "../src/content/pack.ts";
-import { SIZES, choose, makeFromPhoto, offScreen, openArt, overflow, paintSpots, pinchOut, savedArt, seed, settled, slide, smallTargets, state, tapSpot, todo } from "./helpers.js";
+import { SIZES, choose, makeFromPhoto, makeWave, offScreen, openArt, overflow, paintSpots, pinchOut, savedArt, seed, settled, slide, smallTargets, state, tapSpot, todo } from "./helpers.js";
 
 for (const [name, viewport] of Object.entries(SIZES)) {
   test.describe(name, () => {
@@ -280,18 +280,6 @@ async function inReach(page, what) {
   expect(await overflow(page), what).toBe(false);
   for (const s of [".palette", ".stage", "#back", "#fit", "#find"]) expect(await offScreen(page, s), `${what}: ${s} off screen`).toBe(0);
   return { ...t, rows };
-}
-
-/** a famous picture through the maker, in a style */
-async function makeWave(page, style) {
-  const wave = PACK.find((p) => p.id === "great-wave");
-  await page.locator(`[data-pack="${wave.id}"] .open`).click();
-  await expect(page.locator("#make-it")).toBeEnabled();
-  await page.locator(`#style-${style}`).click();
-  await expect(page.locator("#make-it")).toBeEnabled();
-  await expect(page.locator("#spots")).toContainText("spots");
-  await page.locator("#make-it").click();
-  await expect(page.locator(".painter")).toBeVisible();
 }
 
 // on a phone a child who never swipes the tray still reaches every color: the tray wraps or its

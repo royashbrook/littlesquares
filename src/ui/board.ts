@@ -1,7 +1,8 @@
 // the painting surface: one canvas, the picture scaled up from a small canvas at its own size, and
 // the outlines and numbers drawn only for what is on screen. a fill writes just that spot's pixels.
 // touch: tap or drag from a spot of the chosen color to paint; drag from anywhere else to move;
-// two fingers to zoom and move. a mouse wheel zooms too.
+// two fingers to zoom and move. a tap on squares too small for a finger zooms in to them first. a
+// mouse wheel zooms too.
 import { canPaint, check, maxScaleFor, regionAt, TARGET, tryFill } from "../engine/paint.ts";
 import type { Puzzle } from "../engine/types.ts";
 import { paint, pales } from "./draw.ts";
@@ -24,6 +25,9 @@ const SLOP = 8;
 export const HOLD = 150;
 /** a number is drawn once its spot is this many css pixels from middle to edge */
 const READABLE = 8;
+/** the smallest square, in css pixels across, a finger can be asked to hit. a finger's tap on squares
+ * smaller than this zooms in to the one it landed on instead of painting; the next tap paints */
+const TAPPABLE = 20;
 /** while the view moves, outlines and numbers are left out when more than this many puzzle pixels
  * are on screen, and drawn again as soon as it stops */
 const BUSY_PIXELS = 25_000;
@@ -33,6 +37,7 @@ const EDGE = 24;
 
 type Pt = { x: number; y: number };
 type View = { scale: number; ox: number; oy: number };
+type Anim = { from: View; to: View; t0: number; ms: number };
 
 export class Board {
   scale = 1;
@@ -67,7 +72,11 @@ export class Board {
   private tapAt = -1;
   private pinch0 = { d: 1, mx: 0, my: 0, scale: 1, ox: 0, oy: 0 };
   private frame = 0;
-  private anim: { from: View; to: View; t0: number; ms: number } | null = null;
+  private anim: Anim | null = null;
+  /** the last zoom a tap started */
+  private tapZoom: Anim | null = null;
+  /** the tap's zoom this finger landed on and stopped, to be put back if the finger was only a tap */
+  private cut: Anim | null = null;
   private ring: { id: number; until: number } | null = null;
   private sized = false;
   private abort = new AbortController();
@@ -143,12 +152,8 @@ export class Board {
 
   /** zooms to a spot and rings it */
   show(id: number) {
-    const r = this.p.regions[id];
-    if (!r) return;
-    const need = this.clampScale(Math.max(this.scale, 24 / Math.max(r.radius, 0.5)));
-    const [x, y] = r.labelPoint;
-    const to = this.clamped({ scale: need, ox: this.cw / 2 - (x + 0.5) * need, oy: this.ch / 2 - (y + 0.5) * need });
-    this.goTo(to);
+    if (!this.p.regions[id]) return;
+    this.zoomTo(id);
     this.ring = { id, until: performance.now() + 1800 };
     this.schedule();
   }
@@ -195,6 +200,13 @@ export class Board {
     this.oy = pt.y - at.y * this.scale;
     this.clamp();
     this.changed();
+  }
+  /** brings a spot to the middle of the board, big enough to tap: 48px across for a square */
+  private zoomTo(id: number) {
+    const r = this.p.regions[id];
+    const need = this.clampScale(Math.max(this.scale, 24 / Math.max(r.radius, 0.5)));
+    const [x, y] = r.labelPoint;
+    this.goTo(this.clamped({ scale: need, ox: this.cw / 2 - (x + 0.5) * need, oy: this.ch / 2 - (y + 0.5) * need }));
   }
   private goTo(to: View) {
     this.anim = this.reduced ? null : { from: { scale: this.scale, ox: this.ox, oy: this.oy }, to, t0: performance.now(), ms: 380 };
@@ -252,7 +264,13 @@ export class Board {
     }
     const pt = this.local(e);
     this.pointers.set(e.pointerId, pt);
+    this.cut = this.anim && this.anim === this.tapZoom ? this.anim : null;
     this.anim = null;
+    if (this.cut && performance.now() >= this.cut.t0 + this.cut.ms) {
+      // its time is up and only the last frame is late: it is over, and this finger is a new one
+      Object.assign(this, this.cut.to);
+      this.cut = null;
+    }
     if (this.pointers.size === 1) {
       this.start = this.last = pt;
       this.path = [pt];
@@ -317,9 +335,21 @@ export class Board {
   private up(e: PointerEvent, cancelled = false) {
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.delete(e.pointerId);
-    // a tap, or a stroke too quick to have become a drag: paint where it went
-    if (this.mode === "ready" && this.pointers.size === 0 && !cancelled) this.strokePath();
-    if (this.mode === "maybe" && this.pointers.size === 0 && !cancelled) this.tap(this.tapAt);
+    if (this.pointers.size === 0 && this.cut && (this.tapped() || (cancelled && this.mode === "ready"))) {
+      // the second tap of a quick double tap lands while the first one's zoom is still moving, on
+      // whatever slid under it. it does nothing: the zoom goes on by its own clock, so it ends when it
+      // was always going to, however many taps land on it. a touch the system takes away is the same
+      this.anim = this.cut;
+      this.changed();
+    } else if (this.pointers.size === 0 && !cancelled) {
+      if (this.tapTooSmall()) {
+        this.zoomTo(this.tapAt);
+        this.tapZoom = this.anim;
+      }
+      // a tap, or a stroke too quick to have become a drag: paint where it went
+      else if (this.mode === "ready") this.strokePath();
+      else if (this.mode === "maybe") this.tap(this.tapAt);
+    }
     if (this.mode === "pinch" && this.pointers.size === 1) {
       // the finger left behind moves the picture, it never paints by surprise
       this.mode = "pan";
@@ -327,6 +357,12 @@ export class Board {
     }
     if (this.pointers.size === 0) this.mode = "none";
   }
+
+  /** what was just lifted was a tap: alone, and never past SLOP from where it landed */
+  private tapped = () =>
+    this.mode === "maybe" || (this.mode === "ready" && this.path.every((q) => Math.hypot(q.x - this.start.x, q.y - this.start.y) <= SLOP));
+  /** a finger's tap on a square too small to aim at. a mouse or a pencil can aim, so theirs never is */
+  private tapTooSmall = () => this.touch && this.p.style === "squares" && this.scale < TAPPABLE && this.tapAt >= 0 && this.tapped();
 
   private tap(id: number) {
     const result = check(this.p, this.filled, id, this.selected);
