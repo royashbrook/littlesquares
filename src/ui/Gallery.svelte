@@ -95,7 +95,7 @@
             {#if e && e.painted}<Thumb thumb={e.thumb} />
             {:else}<img class="art" src={thumbOf(p.id)} alt="" width="160" height="160" loading="lazy" decoding="async" />{/if}
             <span class="tilename">{p.name}
-              {#if e?.done}<span class="badge done">done</span>{:else if e}<span class="badge">{e.percent}%</span>{/if}
+              {#if e?.done}<span class="badge done">done</span>{:else if e?.painted}<span class="badge">{e.percent}%</span>{/if}
             </span>
           </button>
         </div>

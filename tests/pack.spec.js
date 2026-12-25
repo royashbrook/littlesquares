@@ -130,6 +130,9 @@ test("a famous picture made but not painted yet says it is ready to paint, and i
   const p = PACK[2];
   await seed(page, [savedPack(p.id, 0)]);
   await page.goto("/");
+  // its card shows the picture with no number, the way an unmade one does
+  await expect(page.locator(`[data-pack="${p.id}"] img.art`)).toHaveCount(1);
+  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveCount(0);
   await page.locator(`[data-pack="${p.id}"] .open`).click();
   await expect(page.locator(".packpick span")).toHaveText("ready to paint");
   await expect(page.locator("#pack-keep")).toHaveText("Start painting");
@@ -138,6 +141,7 @@ test("a famous picture made but not painted yet says it is ready to paint, and i
   // once something is painted it is a picture to keep painting
   await paintSpots(page, 1);
   await page.locator("#back").click();
+  await expect(page.locator(`[data-pack="${p.id}"] .badge`)).toHaveText(/^\d+%$/);
   await page.locator(`[data-pack="${p.id}"] .open`).click();
   await expect(page.locator(".packpick span")).toHaveText(/^\d+% painted$/);
   await expect(page.locator("#pack-keep")).toHaveText("Keep painting");
