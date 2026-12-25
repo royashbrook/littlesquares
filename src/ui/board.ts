@@ -28,6 +28,8 @@ const READABLE = 8;
  * are on screen, and drawn again as soon as it stops */
 const BUSY_PIXELS = 25_000;
 const SETTLE = 140;
+/** how far, in css pixels, a zoomed-in picture's edge may be moved in from the board's edge */
+const EDGE = 24;
 
 type Pt = { x: number; y: number };
 type View = { scale: number; ox: number; oy: number };
@@ -169,14 +171,16 @@ export class Board {
   private clampScale = (s: number) => Math.min(this.maxScale, Math.max(this.fitScale, s));
   private toPuzzle = (pt: Pt): Pt => ({ x: (pt.x - this.ox) / this.scale, y: (pt.y - this.oy) / this.scale });
 
-  /** the middle of the screen always stays on the picture, so every corner can be brought to the middle */
+  /** a picture that fits one way sits in the middle that way; one bigger than the board can be moved
+   * until its edge is just inside the board's edge (EDGE), never further, so it can't be lost. every
+   * corner can still be brought on screen to paint */
   private clamped(v: View): View {
     const out = { ...v };
     const w = this.p.w * v.scale, h = this.p.h * v.scale;
     if (w <= this.cw) out.ox = (this.cw - w) / 2;
-    else out.ox = Math.min(this.cw / 2, Math.max(this.cw / 2 - w, v.ox));
+    else out.ox = Math.min(EDGE, Math.max(this.cw - w - EDGE, v.ox));
     if (h <= this.ch) out.oy = (this.ch - h) / 2;
-    else out.oy = Math.min(this.ch / 2, Math.max(this.ch / 2 - h, v.oy));
+    else out.oy = Math.min(EDGE, Math.max(this.ch - h - EDGE, v.oy));
     return out;
   }
   private clamp() {

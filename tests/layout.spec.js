@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures.js";
 import { PACK } from "../src/content/pack.ts";
-import { SIZES, choose, makeFromPhoto, offScreen, openArt, overflow, paintSpots, savedArt, seed, settled, smallTargets, state, tapSpot, todo } from "./helpers.js";
+import { SIZES, choose, makeFromPhoto, offScreen, openArt, overflow, paintSpots, pinchOut, savedArt, seed, settled, slide, smallTargets, state, tapSpot, todo } from "./helpers.js";
 
 for (const [name, viewport] of Object.entries(SIZES)) {
   test.describe(name, () => {
@@ -299,6 +299,46 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }
       expect((await state(page)).picture.colors).toBe(16);
       await reach("a photo with sixteen colors", 16);
     });
+  });
+}
+
+// zoomed in on a phone, a child can drag the picture as far as they like and it stays on the board,
+// its edge at most a little way in from the board's edge
+for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 360, height: 640 }, { width: 320, height: 568 }]) {
+  test(`two fingers cannot push the picture off the board at ${viewport.width}x${viewport.height}, only a little past its edge`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await seed(page);
+    await page.goto("/");
+    await openArt(page, "cat", "squares");
+    const stage = await page.locator(".stage").boundingBox();
+    const mid = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
+    // zoomed in until the picture is bigger than the board both ways
+    for (let i = 0; i < 6; i++) {
+      const s = await state(page);
+      if (s.view.scale * s.picture.h > stage.height && s.view.scale * s.picture.w > stage.width) break;
+      await pinchOut(page, mid);
+    }
+    /** the empty strip of board on each side of the picture, in css pixels */
+    const gaps = () => page.evaluate(() => {
+      const b = window.__littlesquaresBoard, c = document.querySelector(".stage canvas").getBoundingClientRect();
+      const w = b.p.w * b.scale, h = b.p.h * b.scale;
+      return { w, h, cw: c.width, ch: c.height, left: b.ox, top: b.oy, right: c.width - (b.ox + w), bottom: c.height - (b.oy + h) };
+    });
+    const start = await gaps();
+    expect(start.w, "zoomed past the board's width").toBeGreaterThan(start.cw);
+    expect(start.h, "zoomed past the board's height").toBeGreaterThan(start.ch);
+    const scale = (await state(page)).view.scale;
+    for (const [way, by] of [["down", { x: 0, y: 300 }], ["right", { x: 300, y: 0 }], ["up", { x: 0, y: -300 }], ["left", { x: -300, y: 0 }], ["down and right", { x: 250, y: 250 }]]) {
+      // far more than the picture is wide or tall, the way a child keeps dragging
+      for (let i = 0; i < 8; i++) await slide(page, mid, by);
+      const g = await gaps();
+      for (const side of ["left", "top", "right", "bottom"])
+        expect(g[side], `dragged ${way}, ${Math.round(g[side])}px of empty board at the ${side}`).toBeLessThanOrEqual(32);
+      expect((await state(page)).view.scale, "a slide does not zoom").toBeCloseTo(scale, 3);
+    }
+    // the whole-picture button still brings it all back
+    await page.locator("#fit").click();
+    await expect.poll(async () => { const s = await state(page); return s.view.scale - s.view.fitScale; }).toBeLessThan(0.01);
   });
 }
 
