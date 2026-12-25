@@ -128,24 +128,52 @@ for (const [name, viewport] of Object.entries(MARKS)) {
   });
 }
 
-// the narrowest phones: back, progress, whole picture and find one stay on one row
-for (const viewport of [{ width: 360, height: 640 }, { width: 375, height: 667 }]) {
+// the narrowest phones: back, progress, whole picture and find one stay on one row, each button at
+// the size it has on an ipad, and nothing runs under anything else
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 667 }, { width: 390, height: 844 }]) {
   test(`the paint bar is one row at ${viewport.width} wide, with real targets`, async ({ page }) => {
-    await page.setViewportSize(viewport);
+    const bar = () => page.locator(".paintbar > *").evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      // where the shown words really are, which can run past the box they sit in. words kept only
+      // for a screen reader sit in a 1px box and are not drawn
+      let inkLeft = r.left, inkRight = r.right;
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.textContent.trim() || n.parentElement.getBoundingClientRect().width <= 1) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const t = range.getBoundingClientRect();
+        inkLeft = Math.min(inkLeft, t.left);
+        inkRight = Math.max(inkRight, t.right);
+      }
+      return { id: el.id, top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height, inkLeft, inkRight };
+    }));
+    await page.setViewportSize(SIZES["ipad portrait"]);
     // nearly done, so the progress reads two digits
     await seed(page, [savedArt("cat", "squares", 570)]);
     await page.goto("/");
     await openArt(page, "cat", "squares");
     await expect(page.locator("#progress")).toHaveText(/^\d\d% painted$/);
     await settled(page);
-    const parts = await page.locator(".paintbar > *").evaluateAll((els) => els.map((el) => {
-      const r = el.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, right: r.right };
-    }));
-    expect(parts).toHaveLength(4);
+    const normal = await bar();
+    await page.setViewportSize(viewport);
+    await settled(page);
+    const parts = await bar();
+    expect(parts.map((p) => p.id)).toEqual(["back", "progress", "fit", "find"]);
     // every part overlaps every other one up and down: one row
     expect(Math.max(...parts.map((p) => p.top))).toBeLessThan(Math.min(...parts.map((p) => p.bottom)));
     expect(Math.max(...parts.map((p) => p.right))).toBeLessThanOrEqual(viewport.width);
+    // the buttons keep their size: none squeezed, none grown onto two lines
+    for (const [i, p] of parts.entries()) {
+      if (p.id === "progress") continue;
+      expect(Math.abs(p.width - normal[i].width), `${p.id} width ${p.width} against ${normal[i].width}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(p.height - normal[i].height), `${p.id} height ${p.height} against ${normal[i].height}`).toBeLessThanOrEqual(1);
+    }
+    // left to right, nothing runs under its neighbor, words included
+    for (let i = 1; i < parts.length; i++) {
+      const a = parts[i - 1], b = parts[i];
+      expect(Math.max(a.right, a.inkRight), `${a.id} runs under ${b.id}`).toBeLessThanOrEqual(Math.min(b.left, b.inkLeft) + 0.5);
+    }
     expect(await smallTargets(page)).toEqual([]);
     expect(await overflow(page)).toBe(false);
     // the progress and find one read in full, nothing cut off

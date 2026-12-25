@@ -123,7 +123,7 @@
     <button id="back" class="secondary iconbtn" aria-label="back to pictures" onclick={onBack}>
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
-    <span class="progress" id="progress" aria-live="polite">{percent}% painted</span>
+    <span class="progress" id="progress" aria-live="polite">{percent}% <span class="word">painted</span></span>
     <button id="fit" class="secondary iconbtn" aria-label="see the whole picture" onclick={() => board?.fit()}>
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
     </button>
