@@ -395,12 +395,22 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }
     expect(start.w, "zoomed past the board's width").toBeGreaterThan(start.cw);
     expect(start.h, "zoomed past the board's height").toBeGreaterThan(start.ch);
     const scale = (await state(page)).view.scale;
-    for (const [way, by] of [["down", { x: 0, y: 300 }], ["right", { x: 300, y: 0 }], ["up", { x: 0, y: -300 }], ["left", { x: -300, y: 0 }], ["down and right", { x: 250, y: 250 }]]) {
+    // each drag names the sides of the picture it brings onto the board
+    for (const [way, by, brought] of [
+      ["down", { x: 0, y: 300 }, ["top"]],
+      ["right", { x: 300, y: 0 }, ["left"]],
+      ["up", { x: 0, y: -300 }, ["bottom"]],
+      ["left", { x: -300, y: 0 }, ["right"]],
+      ["down and right", { x: 250, y: 250 }, ["top", "left"]],
+      ["up and left", { x: -250, y: -250 }, ["bottom", "right"]],
+    ]) {
       // far more than the picture is wide or tall, the way a child keeps dragging
       for (let i = 0; i < 8; i++) await slide(page, mid, by);
       const g = await gaps();
       for (const side of ["left", "top", "right", "bottom"])
         expect(g[side], `dragged ${way}, ${Math.round(g[side])}px of empty board at the ${side}`).toBeLessThanOrEqual(32);
+      // and it still gets there: that edge of the picture, and so its corners, are on the board
+      for (const side of brought) expect(g[side], `dragged ${way}, the picture's ${side} edge is ${Math.round(-g[side])}px off the board`).toBeGreaterThanOrEqual(0);
       expect((await state(page)).view.scale, "a slide does not zoom").toBeCloseTo(scale, 3);
     }
     // the whole-picture button still brings it all back
