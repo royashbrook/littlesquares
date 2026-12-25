@@ -198,7 +198,14 @@ test("progress counts painted area, so a picture is as far along as it looks", (
       // one spot short is never 100
       filled[p.regions.reduce((a, r) => (r.area < a.area ? r : a)).id] = 0;
       assert.ok(percentOf(paintedArea(p, filled), size) < 100, `${art.id} ${style}`);
+      // and the first spot painted always moves it off 0, even a cell that is a sliver of the picture
+      filled.fill(0);
+      filled[p.regions.reduce((a, r) => (r.area < a.area ? r : a)).id] = 1;
+      assert.ok(percentOf(paintedArea(p, filled), size) >= 1, `${art.id} ${style}`);
     }
+  // a top-detail picture: one cell of 40,000 shows 1, one short of all shows 99
+  assert.equal(percentOf(1, 40_000), 1);
+  assert.equal(percentOf(39_999, 40_000), 99);
   // the cat in shapes with everything but its thin outline painted: most of the picture, not a third
   const cat = makeBuiltin(ARTS.find((a) => a.id === "cat"), "shapes");
   const outline = cat.palette.length - 1;
@@ -215,16 +222,31 @@ test("the color picked for you at the start is one a child can see change", () =
     const g = paleOf(c);
     return Math.sqrt(dist2(toLab(c), toLab([g, g, g])));
   };
-  for (const art of ARTS)
-    for (const style of ["squares", "shapes"]) {
-      const p = makeBuiltin(art, style);
-      const filled = new Uint8Array(p.regions.length);
-      const c = startColor(p, filled);
-      assert.ok(remaining(p, filled)[c] > 0, `${art.id} ${style}`);
-      assert.ok(plain(p.palette[c]) >= 30, `${art.id} ${style}: color ${c + 1} is too close to a blank spot`);
-      // it is the first such color: the numbers are never shuffled to get there
-      for (let i = 0; i < c; i++) assert.ok(plain(p.palette[i]) < 30, `${art.id} ${style}: color ${i + 1} came first`);
-    }
+  /** the area still to paint of each color */
+  const areaLeft = (p, filled) => {
+    const a = p.palette.map(() => 0);
+    for (const r of p.regions) if (!filled[r.id]) a[r.color] += r.area;
+    return a;
+  };
+  const puzzles = [
+    ...ARTS.flatMap((art) => ["squares", "shapes"].map((style) => [`${art.id} ${style}`, makeBuiltin(art, style)])),
+    ...[2, 5, 9].flatMap((s) => ["squares", "shapes"].map((style) => [`photo ${s} ${style}`, makePuzzle(photo(400, 400, s), { style, colors: 10, detail: 0.35 })])),
+  ];
+  for (const [name, p] of puzzles) {
+    const filled = new Uint8Array(p.regions.length);
+    const c = startColor(p, filled), left = areaLeft(p, filled);
+    const clear = p.palette.map((_, i) => i).filter((i) => left[i] > 0 && plain(p.palette[i]) >= 30);
+    assert.ok(clear.length, `${name}: a color that shows`);
+    assert.ok(left[c] > 0, name);
+    assert.ok(plain(p.palette[c]) >= 30, `${name}: color ${c + 1} is too close to a blank spot`);
+    // of the colors that show, it is the one with the most of the picture to paint, the lower number on a tie
+    for (const i of clear) assert.ok(left[i] < left[c] || (left[i] === left[c] && i >= c), `${name}: color ${i + 1} has more to paint than color ${c + 1}`);
+  }
+  // it goes by what is left: with all but one spot of it painted, another color is picked
+  const big = makeBuiltin(ARTS.find((a) => a.id === "cat"), "squares");
+  const part = new Uint8Array(big.regions.length), was = startColor(big, part);
+  big.regions.filter((r) => r.color === was).slice(1).forEach((r) => (part[r.id] = 1));
+  assert.notEqual(startColor(big, part), was);
   // the cat's color 1 is a cream that looks like a blank spot
   const cat = makeBuiltin(ARTS.find((a) => a.id === "cat"), "squares");
   const filled = new Uint8Array(cat.regions.length);
