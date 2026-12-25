@@ -61,8 +61,9 @@ line pieces a frame.
 - **label point:** the deepest pixel of the spot by a chamfer 3-4 distance transform, the one nearest
   the middle of that ridge. it is always inside the spot.
 - **max zoom follows the puzzle** (`maxScaleFor`): the narrowest spot, measured as the biggest square
-  that fits in it, reaches 64 css px across at full zoom. a squares cell is 64 px. the view keeps the
-  middle of the screen on the picture, so every corner can be brought to the middle.
+  that fits in it, reaches 64 css px across at full zoom. a squares cell is 64 px. a picture bigger
+  than the board moves only until its edge is 24 css px in from the board's edge, so it can't be lost
+  and every corner can still be brought on screen.
 - **built-ins** keep their own pixel grid: squares are the 24x24 art itself, shapes come from the art
   at six times the size, with the art's own colors.
 

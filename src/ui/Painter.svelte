@@ -43,6 +43,37 @@
 
   const percent = $derived(percentOf(area, p.w * p.h));
 
+  // the tray's sizes, the same as app.css: a row of full-size crayons where they all fit (an ipad), and
+  // where they do not (a phone), as many to a row as still make a good target, on as few rows as that
+  // takes, so a child reaches every color without swiping the tray
+  const SWATCH = 58, GAP = 10, PAD = 14, SNUG_GAP = 8, SNUG_PAD = 8, COMFY = 48, SMALLEST = 44;
+  let tray = $state<{ cols: number; size: number } | null>(null);
+  function layoutTray() {
+    if (!palette) return;
+    const n = p.palette.length, width = palette.clientWidth;
+    if (width < 1 || n * SWATCH + (n - 1) * GAP + 2 * PAD <= width) {
+      tray = null;
+      return;
+    }
+    // on its side a phone's picture is held by the board's height, so every row and every pixel of
+    // tray height comes out of the picture: as few rows as 44px crayons allow, and no bigger than
+    // they need to be. standing up the picture is held by the width, so the crayons can be bigger
+    const painter = palette.parentElement;
+    const side = !!painter && painter.clientWidth > painter.clientHeight;
+    const room = width - 2 * SNUG_PAD;
+    const size = (rows: number) => {
+      const cols = Math.ceil(n / rows);
+      return Math.floor((room - SNUG_GAP * (cols - 1)) / cols);
+    };
+    let rows = 1;
+    while (rows < n && size(rows) < (side ? SMALLEST : COMFY)) rows++;
+    // a third row costs the picture room: a little smaller is better, as long as it is still a target
+    if (!side && rows > 2 && size(rows - 1) >= SMALLEST) rows--;
+    const most = side && rows > 1 ? COMFY : SWATCH;
+    const next = { cols: Math.ceil(n / rows), size: Math.min(most, size(rows)) };
+    if (tray?.cols !== next.cols || tray?.size !== next.size) tray = next;
+  }
+
   function pick(c: number, quiet = false) {
     if (!quiet) hint = "";
     selected = c;
@@ -105,8 +136,14 @@
     board = new Board(canvas, p, filled, selected, { filled: painted, wrong, moved: () => {} });
     board.reduced = reduced;
     const host = stage;
-    observer = new ResizeObserver(() => board?.resize(host.clientWidth, host.clientHeight));
+    // a change of tray rows changes the board's height, which this sees again and sizes the picture to
+    observer = new ResizeObserver(() => {
+      layoutTray();
+      board?.resize(host.clientWidth, host.clientHeight);
+    });
     observer.observe(host);
+    if (palette) observer.observe(palette);
+    layoutTray();
     board.resize(host.clientWidth, host.clientHeight);
     // the color picked for you may be past the end of a phone's tray
     showSwatch(selected);
@@ -140,7 +177,15 @@
     {#if !saved}<p class="note" role="status">Not saving right now. The device may be full: deleting an old picture makes room.</p>
     {:else if hint}<p class="note" id="hint" role="status">{hint}</p>{/if}
   </div>
-  <div class="palette" bind:this={palette} role="toolbar" aria-label="colors">
+  <div
+    class="palette"
+    class:snug={!!tray}
+    style:--row={tray ? `${tray.cols * tray.size + (tray.cols - 1) * SNUG_GAP}px` : undefined}
+    style:--swatch={tray ? `${tray.size}px` : undefined}
+    bind:this={palette}
+    role="toolbar"
+    aria-label="colors"
+  >
     {#each p.palette as c, i (i)}
       <button
         class="swatch"
