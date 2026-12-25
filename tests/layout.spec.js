@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures.js";
+import { PACK } from "../src/content/pack.ts";
 import { SIZES, choose, makeFromPhoto, offScreen, openArt, overflow, paintSpots, savedArt, seed, settled, smallTargets, state, tapSpot, todo } from "./helpers.js";
 
 for (const [name, viewport] of Object.entries(SIZES)) {
@@ -178,6 +179,53 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     expect(await overflow(page)).toBe(false);
     // the progress and find one read in full, nothing cut off
     for (const s of ["#progress", "#find"]) expect(await page.locator(s).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), s).toBe(true);
+  });
+}
+
+// on a phone the tray shows only some of the colors: the one picked for you is always in view
+for (const [name, viewport] of Object.entries({ "phone portrait": SIZES["phone portrait"], "short phone": { width: 360, height: 640 } })) {
+  test.describe(name, () => {
+    test.use({ viewport });
+
+    /** the chosen swatch sits wholly inside the part of the tray that can be seen */
+    const chosenShown = (page) => page.evaluate(() => {
+      const tray = document.querySelector(".palette").getBoundingClientRect();
+      const s = document.querySelector('.swatch[aria-pressed="true"]').getBoundingClientRect();
+      return s.left >= tray.left - 0.5 && s.right <= tray.right + 0.5 ? "shown" : `swatch ${Math.round(s.left)}-${Math.round(s.right)}, tray ${Math.round(tray.left)}-${Math.round(tray.right)}`;
+    });
+
+    test("the color picked for you is in view in the tray, when a picture opens and when the next one is picked", async ({ page }) => {
+      // a picture started earlier, with its first colors done, opens on a later one
+      await seed(page, [savedArt("cat", "squares", 570)]);
+      await page.goto("/");
+      const wave = PACK.find((p) => p.id === "great-wave");
+      for (const style of ["squares", "shapes"]) {
+        await page.locator(`[data-pack="${wave.id}"] .open`).click();
+        // made once already: its sheet offers to make it new
+        if (style === "shapes") await page.locator("#pack-new").click();
+        await expect(page.locator("#make-it")).toBeEnabled();
+        await page.locator(`#style-${style}`).click();
+        await expect(page.locator("#make-it")).toBeEnabled();
+        await expect(page.locator("#spots")).toContainText("spots");
+        await page.locator("#make-it").click();
+        await expect(page.locator(".painter")).toBeVisible();
+        expect((await state(page)).selected, `the wave in ${style} starts past what a phone tray shows`).toBeGreaterThan(4);
+        expect(await chosenShown(page), `the wave in ${style}`).toBe("shown");
+        await page.locator("#back").click();
+      }
+      for (const [art, style] of [["rocket", "squares"], ["owl", "shapes"], ["turtle", "squares"], ["cat", "squares"]]) {
+        await openArt(page, art, style);
+        expect(await chosenShown(page), `${art} ${style}`).toBe("shown");
+        await page.locator("#back").click();
+      }
+      // finishing the color picks the next one for you, and that one is brought into view too
+      await openArt(page, "rocket", "shapes");
+      await page.locator(".palette").evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      const color = (await state(page)).selected;
+      for (const s of (await todo(page)).filter((x) => x.color === color)) await tapSpot(page, s.id);
+      await expect.poll(async () => (await state(page)).selected).not.toBe(color);
+      expect(await chosenShown(page), "the next color").toBe("shown");
+    });
   });
 }
 
